@@ -91,9 +91,15 @@ public abstract class EntityContext
         if (entityChanges is not null)
         {
             foreach (var entity in entityChanges.Added)
+            {
                 entities.Add(entity);
+                incrementalContext?.SetShouldLoadAll(entity);
+            }
             foreach (var entity in entityChanges.Removed)
+            {
                 entities.Add(entity);
+                incrementalContext?.SetShouldLoadAll(entity);
+            }
         }
 
         foreach (var member in _observedMembers)
