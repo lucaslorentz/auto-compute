@@ -63,8 +63,15 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
         public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
         {
         }
-        public override int GetServiceProviderHashCode() => 0;
+
+        // EF Core caches its internal service provider by these. ApplyServices registers the migrations differ only
+        // with EnableBackfillInMigrations, so contexts with and without it must not share a provider.
+        private ComputedOptionsExtension Typed => (ComputedOptionsExtension)Extension;
+
+        public override int GetServiceProviderHashCode() => Typed.EnableBackfillInMigrations.GetHashCode();
+
         public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other)
-            => true;
+            => other is ComputedOptionsExtensionInfo { Typed: var otherExtension }
+                && otherExtension.EnableBackfillInMigrations == Typed.EnableBackfillInMigrations;
     }
 }
