@@ -107,6 +107,9 @@ public static class DbContextExtensions
             var visitedComputedMembers = new HashSet<ComputedMember>();
             await UpdateComputedsAsync(sortedComputedMembers.ToHashSet(), changesToProcess);
 
+            foreach (var listener in dbContext.GetService<IEnumerable<IComputedUpdateListener>>())
+                listener.OnComputedsUpdated();
+
             return updates.Count;
 
             async Task UpdateComputedsAsync(
