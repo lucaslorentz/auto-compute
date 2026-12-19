@@ -9,6 +9,7 @@
 - [Features](#features)
 - [Getting Started](#getting-started)
 - [How It Works](#how-it-works)
+- [Recompute on Access](#recompute-on-access-experimental)
 - [Migration Backfill](#migration-backfill)
 - [Explorer UI](#explorer-ui)
 - [Roadmap](#roadmap)
@@ -135,13 +136,56 @@ modelBuilder.Entity<Person>().ComputedObserver(
         p => p.Pets.Count(pet => pet.Type == PetType.Cat)); // Computed expression
     ```
 
-**Done!** Computed properties will now update automatically during `dbContext.SaveChanges()`.
+**Done!** Computed properties will now update automatically during `dbContext.SaveChanges()`. To also recalculate them when they are accessed, see [Recompute on Access](#recompute-on-access-experimental).
 
 ## How It Works
 
 **Auto Compute** analyzes computed expressions and tracks all referenced data. When any of the referenced data changes, it traverses inverse navigations to identify affected entities and updates their computed properties accordingly.
 
 [Diagram](https://excalidraw.com/#json=fZqhU0GKni812toTdr2vZ,qkLdmgG9sw7w_24fgY9VOw)
+
+## Recompute on Access (Experimental)
+
+> **⚠️ Experimental:** This feature is under active development. The API and behavior may change in future releases.
+
+Computed properties are normally recalculated on `SaveChanges`, so reading one after changing its dependencies returns the old value until you save. With **`LLL.AutoCompute.EFCore.Proxies`**, a stale computed property is **recalculated when you access it**. It works through EF Core's entity proxies and only recalculates what changed.
+
+1. **Install the package:**
+   ```
+   dotnet add package LLL.AutoCompute.EFCore.Proxies
+   ```
+
+2. **Enable it** (it needs `UseAutoCompute()` and at least one of `UseLazyLoadingProxies()` or `UseChangeTrackingProxies()`, in any order):
+   ```csharp
+   dbContextOptions
+       .UseLazyLoadingProxies()
+       .UseAutoCompute()
+       .UseAutoComputeProxies();
+   ```
+
+3. **Make the entity proxy-friendly:**
+   ```csharp
+   public class Person
+   {
+       public virtual int Id { get; set; }
+       public virtual int NumberOfCats { get; protected set; } // Computed property: virtual getter
+       public virtual ICollection<Pet> Pets { get; set; } = new ObservableCollection<Pet>();
+   }
+   ```
+
+**Example Usage:**
+```csharp
+var person = dbContext.People.Include(p => p.Pets).First();
+person.Pets.Add(dbContext.CreateProxy<Pet>()); // New entities: CreateProxy, not new
+
+person.NumberOfCats; // Recalculated during the get, before SaveChanges
+```
+
+**Requirements:**
+- Members a computed depends on need a `virtual` getter, and a `virtual` setter when they have one. The model is checked when the first proxy is created, and the error lists what to fix.
+- Collections a computed depends on must implement `INotifyCollectionChanged` (like `ObservableCollection<T>`). Otherwise an error is logged and changes to that collection will not mark the computed as stale.
+- With `UseChangeTrackingProxies()`, use `HasChangeTrackingStrategy(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)`, because AutoCompute reads original values.
+- Entities created with `new` still have their computeds updated on `SaveChanges`, but are not recalculated on access.
 
 ## Migration Backfill (Experimental)
 
