@@ -172,7 +172,7 @@ migrationBuilder.Sql("UPDATE orders SET total = (price * quantity) + tax");
 
 ### Limitations
 
-- Expressions that reference **navigation properties** (e.g., `e.Order.Price`) may not be translatable by `ExecuteUpdate` in EF Core 8/9. EF Core 10+ adds support for navigations in `ExecuteUpdate`. In those cases, a comment is generated and you need to write the UPDATE SQL manually.
+- Expressions that reference **navigation properties** (e.g., `e.Order.Price`) may not be translatable by `ExecuteUpdate`. In those cases, a comment is generated and you need to write the UPDATE SQL manually.
 - The database must be **running** during `dotnet ef migrations add` since SQL is captured via an interceptor.
 
 ## Explorer UI

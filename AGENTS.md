@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-LLL.AutoCompute is an open-source library for automatically computing and updating properties in Entity Framework Core. It supports multi-targeting across .NET 8, 9, and 10.
+LLL.AutoCompute is an open-source library for automatically computing and updating properties in Entity Framework Core. It supports multi-targeting across .NET 10 and 11.
 
 ## Build & Test
 
@@ -22,7 +22,7 @@ English for everything (code, commits, PRs, docs).
 
 ## Multi-targeting
 
-All projects target `net10.0;net9.0;net8.0`. Use conditional `ItemGroup` or `Condition` attributes for framework-specific package references.
+All projects target `net11.0;net10.0`. Use conditional `ItemGroup` or `Condition` attributes for framework-specific package references.
 
 ## Git Conventions
 
