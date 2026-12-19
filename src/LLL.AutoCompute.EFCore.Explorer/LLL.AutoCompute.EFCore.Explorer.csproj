@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -18,9 +18,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.402" PrivateAssets="All"/>
+    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" GeneratePathProperty="true" />
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0'" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="9.0.0" Condition="'$(TargetFramework)' == 'net9.0'" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="8.0.0" Condition="'$(TargetFramework)' == 'net8.0'" GeneratePathProperty="true" />
   </ItemGroup>
 
   <!--
@@ -63,7 +62,7 @@
   <!--
     npm install/build runs before DispatchToInnerBuilds (outer build, TargetFramework is empty)
     to avoid parallel npm executions across TFMs racing on node_modules.
-    The !Exists check is a fallback for single-TFM builds (e.g. dotnet build -f net9.0)
+    The !Exists check is a fallback for single-TFM builds (e.g. dotnet build -f net10.0)
     where DispatchToInnerBuilds is not invoked.
   -->
   <Target Name="NpmInstall" BeforeTargets="NpmBuild" Inputs="ClientApp/package.json" Outputs="ClientApp/node_modules/.package-lock.json">

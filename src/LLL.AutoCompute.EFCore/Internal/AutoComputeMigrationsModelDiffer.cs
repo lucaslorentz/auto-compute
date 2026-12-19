@@ -19,18 +19,14 @@ namespace LLL.AutoCompute.EFCore.Internal;
 public class AutoComputeMigrationsModelDiffer(
     IRelationalTypeMappingSource typeMappingSource,
     IMigrationsAnnotationProvider migrationsAnnotationProvider,
-#if NET9_0_OR_GREATER
     IRelationalAnnotationProvider relationalAnnotationProvider,
-#endif
     IRowIdentityMapFactory rowIdentityMapFactory,
     CommandBatchPreparerDependencies commandBatchPreparerDependencies,
     ICurrentDbContext currentDbContext
 ) : MigrationsModelDiffer(
     typeMappingSource,
     migrationsAnnotationProvider,
-#if NET9_0_OR_GREATER
     relationalAnnotationProvider,
-#endif
     rowIdentityMapFactory,
     commandBatchPreparerDependencies)
 {
@@ -156,33 +152,8 @@ public class AutoComputeMigrationsModelDiffer(
         // 3. Call ExecuteUpdate with SetProperty
         using (SqlCaptureInterceptor.StartCapture())
         {
-#if NET10_0_OR_GREATER
-            // EF Core 10: ExecuteUpdate takes Action<UpdateSettersBuilder<T>>
+            // ExecuteUpdate takes Action<UpdateSettersBuilder<T>>
             dbContext.Set<TEntity>().ExecuteUpdate(s => s.SetProperty(propSelector, preparedExpr));
-#else
-            // EF Core 8/9: ExecuteUpdate takes Expression<Func<SetPropertyCalls<T>, SetPropertyCalls<T>>>
-            var sParam = Expression.Parameter(typeof(SetPropertyCalls<TEntity>), "s");
-
-            var setPropertyMethod = typeof(SetPropertyCalls<TEntity>)
-                .GetMethods()
-                .First(m => m.Name == "SetProperty"
-                    && m.IsGenericMethodDefinition
-                    && m.GetParameters().Length == 2
-                    && m.GetParameters()[1].ParameterType.IsGenericType
-                    && m.GetParameters()[1].ParameterType.GetGenericTypeDefinition() == typeof(Func<,>))
-                .MakeGenericMethod(typeof(TProperty));
-
-            var setPropertyCall = Expression.Call(
-                sParam,
-                setPropertyMethod,
-                propSelector,
-                preparedExpr);
-
-            var setPropertyCallsExpr = Expression.Lambda<Func<SetPropertyCalls<TEntity>, SetPropertyCalls<TEntity>>>(
-                setPropertyCall, sParam);
-
-            dbContext.Set<TEntity>().ExecuteUpdate(setPropertyCallsExpr);
-#endif
         }
 
         return SqlCaptureInterceptor.CapturedSql
