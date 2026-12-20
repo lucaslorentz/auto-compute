@@ -17,6 +17,12 @@ public class ComputedConventionSetPlugin(
         var extension = contextOptions.FindExtension<ComputedOptionsExtension>();
         var enableBackfill = extension?.EnableBackfillInMigrations ?? false;
 
+        IExpressionResolver[] resolvers =
+        [
+            StaticMemberExpressionResolver.Instance,
+            .. extension?.ExpressionResolvers ?? [],
+        ];
+        conventionSet.Add(new AutoComputedAttributeConvention(resolvers));
         conventionSet.Add(new DesignTimeComputedConvention(analyzerFactory, enableBackfill));
         conventionSet.Add(new ComputedRuntimeConvention(analyzerFactory));
 
