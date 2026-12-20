@@ -71,6 +71,26 @@ The property is a regular mapped column, updated during `SaveChanges()` like one
 - If the fluent API also declares the property, the fluent API wins.
 - Mistakes (no such member, no resolver that handles it, wrong type) fail when the model is built, naming the property.
 
+**With ExpressiveSharp**, write the computation as a regular method or property marked with `[Expressive]` and let ExpressiveSharp convert it to an expression. The `LLL.AutoCompute.ExpressiveSharp` package connects it to Auto Compute:
+
+```
+dotnet add package LLL.AutoCompute.ExpressiveSharp
+```
+
+```csharp
+dbContextOptions.UseAutoCompute(c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()));
+```
+
+```csharp
+[AutoCompute(FromMember = nameof(CalculateNumberOfCats))]
+public int NumberOfCats { get; protected set; }
+
+[Expressive]
+private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
+```
+
+The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. Other converters (like Projectables) can be plugged in the same way with their own `IExpressionResolver`.
+
 ### ⚡ Incremental Updates
 **Optimize performance** by updating values without loading entire collections.  
 *Perfect for large collections.*
