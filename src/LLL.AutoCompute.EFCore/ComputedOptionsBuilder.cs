@@ -32,6 +32,17 @@ public class ComputedOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Registers an <see cref="IExpressionResolver"/>, which turns the member a declaration points to into the
+    /// expression that computes the property. Registering the same type twice has no effect.
+    /// </summary>
+    public ComputedOptionsBuilder AddExpressionResolver(IExpressionResolver resolver)
+    {
+        if (_extension.ExpressionResolvers.All(r => r.GetType() != resolver.GetType()))
+            _extension.ExpressionResolvers.Add(resolver);
+        return this;
+    }
+
     public ComputedOptionsBuilder EnableUpdateComputedsOnSave(bool enable)
     {
         _enableUpdateComputedsOnSave = enable;
