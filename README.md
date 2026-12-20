@@ -47,6 +47,30 @@ person.Pets.Add(new Pet { Type = PetType.Cat }); // Add to navigation collection
 dbContext.SaveChanges(); // NumberOfCats is automatically recalculated!
 ```
 
+### 📝 Declarative Computed Properties
+**Declare the computation next to the property** with `[AutoCompute]`.  
+*No fluent registration needed.*
+
+```csharp
+public class Person
+{
+    public int Id { get; set; }
+    public ICollection<Pet> Pets { get; set; } = [];
+
+    [AutoCompute(FromMember = nameof(CalculateNumberOfCats))]
+    public int NumberOfCats { get; protected set; }
+
+    private static readonly Expression<Func<Person, int>> CalculateNumberOfCats =
+        p => p.Pets.Count(pet => pet.Type == PetType.Cat);
+}
+```
+
+The property is a regular mapped column, updated during `SaveChanges()` like one declared with `ComputedProperty`, and reading it returns the stored value (see [Recompute on Access](#recompute-on-access-experimental) to recalculate it when it is accessed).
+
+- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given. A `static Expression<Func<TEntity, TValue>>` member needs nothing else; any other kind needs an expression resolver, registered with `UseAutoCompute(c => c.AddExpressionResolver(...))`.
+- If the fluent API also declares the property, the fluent API wins.
+- Mistakes (no such member, no resolver that handles it, wrong type) fail when the model is built, naming the property.
+
 ### ⚡ Incremental Updates
 **Optimize performance** by updating values without loading entire collections.  
 *Perfect for large collections.*
