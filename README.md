@@ -1,38 +1,126 @@
 # ⚡ EF Core Auto Compute ![CI](https://github.com/lucaslorentz/auto-compute/workflows/CI/badge.svg) [![NuGet](https://img.shields.io/nuget/v/LLL.AutoCompute.EFCore.svg)](https://www.nuget.org/packages/LLL.AutoCompute.EFCore) [![Coverage Status](https://coveralls.io/repos/github/lucaslorentz/auto-compute/badge.svg?branch=main)](https://coveralls.io/github/lucaslorentz/auto-compute)
 
-**Automatically update persisted computed properties in EF Core—so you don’t have to!**
+**Persisted computed properties for EF Core that keep themselves up to date.**
 
----
+Counters, totals and aggregates are the first thing you denormalize when queries get slow, and the first thing that drifts out of sync. Tell Auto Compute how a value is calculated, once. It works out what changed and updates the stored value in the same `SaveChanges`.
 
-## Table of Contents
-- [Why Use Auto Compute?](#why-use-auto-compute)
-- [Features](#features)
-- [Getting Started](#getting-started)
-- [How It Works](#how-it-works)
-- [Recompute on Access](#recompute-on-access-experimental)
-- [Migration Backfill](#migration-backfill)
-- [Explorer UI](#explorer-ui)
-- [Roadmap](#roadmap)
-- [License](#license)
+[Quickstart](#quickstart) · [Packages](#packages) · [Features](#features) · [Declare it on the entity](#declaring-with-attributes) · [Explorer UI](#explorer-ui) · [Experimental](#experimental)
 
----
+<table>
+<tr><th>Delete all this code...</th><th>...and have this</th></tr>
+<tr><td>
 
-## Why Use Auto Compute?
+```diff
+ void AddToCart(Cart cart, Product product, int quantity)
+ {
+     cart.Items.Add(new CartItem(product, quantity));
+-    UpdateCartTotal(cart);
+ }
 
-Denormalizing data is a **powerful performance optimization**, but manually managing computed properties is error-prone and time-consuming. With EF Core Auto Compute:
+ void UpdateQuantity(CartItem item, int quantity)
+ {
+     item.Quantity = quantity;
+-    UpdateCartTotal(item.Cart);
+ }
 
-- 🚀 **Boost Performance**  
-  Eliminate costly joins and runtime calculations by persisting derived data.
-- 🔄 **Stay Consistent**  
-  Automatically keep computed values accurate as your data changes.
-- 💡 **Write Less Code**  
-  Define computed properties once—no more manual update logic!
+ void RemoveFromCart(CartItem item)
+ {
+     item.Cart.Items.Remove(item);
+-    UpdateCartTotal(item.Cart);
+ }
+
+ void ApplyCoupon(Cart cart, Coupon coupon)
+ {
+     cart.Coupon = coupon;
+-    UpdateCartTotal(cart);
+ }
+```
+
+</td><td>
+
+```diff
++ // in Cart
++ [AutoCompute(FromMember = nameof(CalculateTotal))]
++ public decimal Total { get; protected set; }
++
++ [Expressive]
++ decimal CalculateTotal() =>
++     Items.Sum(i => i.Quantity * i.Product.Price)
++         * (1 - (Coupon != null ? Coupon.Discount : 0m));
+```
+
+</td></tr>
+</table>
+
+(The right side uses the [ExpressiveSharp integration](#integrations); there is also a [fluent version](#computed-properties).)
+
+Ever shipped a cart total that didn't add up? Every place that can change it is something you have to remember. With Auto Compute, adding or removing an item, changing a quantity or applying a coupon updates `Total`, in the same `SaveChanges`.
+
+## Quickstart
+
+1. **Install the package:**
+   ```
+   dotnet add package LLL.AutoCompute.EFCore
+   ```
+
+2. **Turn it on:**
+   ```csharp
+   dbContextOptions.UseAutoCompute();
+   ```
+
+3. **Say how the value is calculated:**
+   ```csharp
+   modelBuilder.Entity<Person>().ComputedProperty(
+       p => p.NumberOfCats,
+       p => p.Pets.Count(pet => pet.Type == PetType.Cat));
+   ```
+   Prefer to write it on the entity itself? See [Declare it on the entity](#declaring-with-attributes).
+
+4. **Use your data as usual:**
+   ```csharp
+   person.Pets.Add(new Pet { Type = PetType.Cat });
+   dbContext.SaveChanges(); // NumberOfCats is recalculated and saved together
+
+   var catPeople = await dbContext.People
+       .Where(p => p.NumberOfCats > 2)
+       .ToListAsync(); // filters on the stored column, no joins
+   ```
+
+Supports **.NET 10 and 11** with **EF Core 10 and 11**.
+
+## Packages
+
+Start with `LLL.AutoCompute.EFCore`. The others are optional.
+
+| Package | Add it when you want to... |
+|---|---|
+| [`LLL.AutoCompute.EFCore`](https://www.nuget.org/packages/LLL.AutoCompute.EFCore) | Use Auto Compute at all: computed properties, navigations and observers. |
+| [`LLL.AutoCompute.ExpressiveSharp`](https://www.nuget.org/packages/LLL.AutoCompute.ExpressiveSharp) | Write the calculation as a normal method marked `[Expressive]`. [More](#integrations) |
+| [`LLL.AutoCompute.Projectables`](https://www.nuget.org/packages/LLL.AutoCompute.Projectables) | Write the calculation as a normal method marked `[Projectable]`. [More](#integrations) |
+| [`LLL.AutoCompute.EFCore.Explorer`](https://www.nuget.org/packages/LLL.AutoCompute.EFCore.Explorer) | Inspect and fix your computed values in a web dashboard. [More](#explorer-ui) |
+| [`LLL.AutoCompute.EFCore.Proxies`](https://www.nuget.org/packages/LLL.AutoCompute.EFCore.Proxies) | Get fresh values when you read a property, before saving (experimental). [More](#recompute-on-access) |
+
+## Why Auto Compute?
+
+Denormalizing is a **powerful performance optimization**: you do a little more work when writing so reads get much cheaper. The hard part is keeping the copies correct, and that is the part Auto Compute takes over.
+
+- 🚀 **Faster reads**  
+  Store the derived value once, then filter, sort and page on a plain column instead of joining and calculating on every query.
+- 🔄 **Always consistent**  
+  Values are recalculated when anything they depend on changes, related entities included, in the same `SaveChanges`.
+- 💡 **One definition**  
+  The calculation lives in one place, not in update code scattered around your app.
+
+**How it compares**
+
+- **Updating by hand** (the left side above) works until one code path forgets. Auto Compute works out what to update from the expression.
+- **Database computed columns** are usually limited to values from the same row. Auto Compute follows relationships.
+- **Triggers and views** keep the logic in the database, in another language, outside your model and migrations.
 
 ## Features
 
 ### 🔧 Computed Properties
-**Automatically recalculate** properties when dependencies change.  
-*Ideal for aggregations like counts, sums, or complex expressions.*
+A value that is always the result of an expression over the entity and its relationships. Good for counts, sums and any other aggregate.
 
 ```csharp
 modelBuilder.Entity<Person>().ComputedProperty(
@@ -40,16 +128,70 @@ modelBuilder.Entity<Person>().ComputedProperty(
    p => p.Pets.Count(pet => pet.Type == PetType.Cat)); // Computed expression
 ```
 
-**Example Usage** - Add a new cat or modify existing pets to trigger recomputation:
+Adding a cat, removing one, or changing the type of a pet updates `NumberOfCats` on the next `SaveChanges`.
+
+The expression can use properties and navigations of related entities, and even other computed properties. A navigation used in the expression needs an inverse navigation (like `Coupon.Carts`), which is how Auto Compute finds the entities to update when the related one changes.
+
+### ⚡ Incremental Updates
+When a collection is huge, loading all of it to recount is too slow. Incremental updates adjust the stored value from just the change.
+
 ```csharp
-var person = dbContext.People.First();
-person.Pets.Add(new Pet { Type = PetType.Cat }); // Add to navigation collection
-dbContext.SaveChanges(); // NumberOfCats is automatically recalculated!
+modelBuilder.Entity<Post>().ComputedProperty(
+   p => p.LikeCount, // Property to map
+   p => p.Interactions.Count(i => i.Type == InteractionType.Like), // Computed expression
+   c => c.NumberIncremental()); // Change calculation
 ```
 
-### 📝 Declarative Computed Properties
-**Declare the computation next to the property** with `[AutoCompute]`.  
-*No fluent registration needed.*
+```csharp
+dbContext.Interactions.Add(new Interaction { Post = post, Type = InteractionType.Like });
+dbContext.SaveChanges(); // LikeCount goes up by one, without loading the other interactions
+```
+
+### 🔗 Computed Navigations
+Keep a collection of related entities in sync with an expression. Great for cloning relationships or maintaining derived collections.
+
+```csharp
+modelBuilder.Entity<Order>().ComputedNavigation(
+   o => o.Items, // Navigation to map
+   o => o.CloneFrom != null
+     ? o.CloneFrom.Items.Select(i => new OrderItem
+     {
+         Product = i.Product,
+         Quantity = i.Quantity
+     }).ToArray()
+     : o.AsComputedUntracked().Items, // Computed expression
+   c => c.CurrentValue(), // Change calculation
+   c => c.ReuseItemsByKey(e => new { e.Product })); // Other options
+```
+
+### 👀 Computed Observers
+Run code when a calculated value changes, without storing it. Useful to notify users, log, or start a workflow.
+
+```csharp
+modelBuilder.Entity<Person>().ComputedObserver(
+   p => p.Pets.Count(x => x.Type == PetType.Cat), // Observed expression
+   p => p.IsActive, // Filter
+   c => c.CurrentValue(), // Change calculation
+   async (person, numberOfCats) =>
+   {
+     Console.WriteLine($"Person {person.FullName} now has {numberOfCats} cats.");
+   }); // Callback
+```
+
+### 🕒 Deferred Updates
+A small change can affect a lot of records: changing a product price or a shipping rule can touch thousands of orders. Deferred updates keep `SaveChanges` fast by updating only what is already loaded.
+
+```csharp
+modelBuilder.Entity<Order>()
+    .Navigation(o => o.Items)
+    .SetChangePropagationTarget(ChangePropagationTarget.LoadedEntities);
+```
+
+Entities already loaded in the current `DbContext` are updated during `SaveChanges`. The rest are left for you to process later, for example with a queue. What the user is editing stays consistent right away, with no large update in the request.
+
+## Declaring with attributes
+
+If you would rather see the calculation next to the property, **declare it on the entity** with `[AutoCompute]`:
 
 ```csharp
 public class Person
@@ -65,13 +207,18 @@ public class Person
 }
 ```
 
-The property is a regular mapped column, updated during `SaveChanges()` like one declared with `ComputedProperty`, and reading it returns the stored value (see [Recompute on Access](#recompute-on-access-experimental) to recalculate it when it is accessed).
+The property is a regular column, updated on `SaveChanges` like one declared with `ComputedProperty`. Reading it returns the stored value (see [Recompute on Access](#recompute-on-access) to recalculate on read).
 
-- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given. A `static Expression<Func<TEntity, TValue>>` member needs nothing else; any other kind needs an expression resolver, registered with `UseAutoCompute(c => c.AddExpressionResolver(...))`.
+- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given.
+- A `static Expression<Func<TEntity, TValue>>` member works out of the box. To write the calculation as a normal method or property, use one of the [integrations](#integrations) below.
 - If the fluent API also declares the property, the fluent API wins.
-- Mistakes (no such member, no resolver that handles it, wrong type) fail when the model is built, naming the property.
+- Mistakes (no such member, a member nothing turns into an expression, wrong type) fail when the model is built, naming the property.
 
-**With ExpressiveSharp**, write the computation as a regular method or property marked with `[Expressive]` and let ExpressiveSharp convert it to an expression. The `LLL.AutoCompute.ExpressiveSharp` package connects it to Auto Compute:
+### Integrations
+
+Auto Compute needs the calculation as an *expression*, to know what it depends on. These integrations let you write a normal C# method or property instead: their source generator turns it into an expression at compile time. They also work inside fluent expressions, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`.
+
+**[ExpressiveSharp](https://github.com/EFNext/ExpressiveSharp)**
 
 ```
 dotnet add package LLL.AutoCompute.ExpressiveSharp
@@ -89,9 +236,9 @@ public int NumberOfCats { get; protected set; }
 private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
 ```
 
-The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. `AddExpressiveSharp()` also expands calls to `[Expressive]` members inside computed expressions declared with the fluent API, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`. Other converters can be plugged in the same way with their own `IExpressionResolver`.
+The member can be an instance method or property of any visibility, and a `virtual` member is computed with the override of each entity's type.
 
-**With Projectables**, mark the member with `[Projectable]` instead, and use the `LLL.AutoCompute.Projectables` package:
+**[Projectables](https://github.com/EFNext/EntityFrameworkCore.Projectables)**
 
 ```
 dotnet add package LLL.AutoCompute.Projectables
@@ -106,113 +253,86 @@ dbContextOptions.UseAutoCompute(c => c.AddProjectables());
 public int NumberOfCats { get; protected set; }
 
 [Projectable]
-public int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
+private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
 ```
 
-It works like the ExpressiveSharp integration, including in fluent expressions, within what Projectables supports: its generated code lives in another class, so a `[Projectable]` member called from another one cannot be `private`, and a `virtual` member is expanded with the implementation of the declared type, not of an override.
+Within what Projectables supports: a `[Projectable]` member that another `[Projectable]` member calls cannot be `private`, because the code it generates lives in another class. A `virtual` member is expanded with the implementation of the declared type, not of an override.
 
-### ⚡ Incremental Updates
-**Optimize performance** by updating values without loading entire collections.  
-*Perfect for large collections.*
+**Something else?** Implement `IExpressionResolver` for the attribute, and an expression modifier for fluent expressions (see [Customizing expressions](#customizing-expressions)), and register them in `UseAutoCompute(c => ...)`, as the packages above do.
 
-```csharp
-modelBuilder.Entity<Post>().ComputedProperty(
-   p => p.LikeCount, // Property to map
-   p => p.Interactions.Count(i => i.Type == InteractionType.Like), // Computed expression
-   c => c.NumberIncremental()); // Change calculation
+## How it works
+
+Auto Compute reads each computed expression and keeps track of all the data it uses. When any of that data changes, it follows the relationships back to the entities that are affected and updates their values, during the same `SaveChanges`.
+
+```mermaid
+flowchart LR
+    E[Computed expression] --> G[Data it depends on]
+    S[SaveChanges] --> D[Detect changes]
+    D --> T[Follow relationships back]
+    G --> T
+    T --> A[Affected entities]
+    A --> R[Recalculate or increment]
+    R --> P[Saved in the same SaveChanges]
 ```
 
-**Example Usage** - Add a new interaction or modify existing interactions to trigger recomputation:
-```csharp
-dbContext.Interactions.Add(new Interaction { 
-   Post = post,
-   Type = InteractionType.Like 
-});
-dbContext.SaveChanges(); // Post LikeCount updates via lightweight increment
-```
+## Explorer UI
 
-### 🕒 Deferred Updates For Unloaded Entities
-Use this when a small change may affect many related records.
+A **web dashboard** to see what Auto Compute is doing in your app: browse entities, check that stored values are correct, fix stale ones, and see how changes travel through your model.
 
-Example: changing a product price or a shipping rule can impact thousands of orders.
-
-`SetChangePropagationTarget(ChangePropagationTarget.LoadedEntities)` keeps `SaveChanges()` fast:
-- entities already loaded in the current `DbContext` are updated during `SaveChanges`;
-- entities not loaded are deferred (you can process them later with your async/queue flow).
-
-This gives immediate consistency for what the user is editing, without a large synchronous fan-out.
-
-```csharp
-modelBuilder.Entity<Order>()
-    .Navigation(o => o.Items)
-    .SetChangePropagationTarget(ChangePropagationTarget.LoadedEntities);
-```
-
-### 🔗 Computed Navigations
-**Auto-sync related** entities when their dependencies change.  
-*Great for cloning relationships or maintaining derived collections.*
-
-```csharp
-modelBuilder.Entity<Order>().ComputedNavigation(
-   o => o.Items, // Navigation to map
-   o => o.CloneFrom != null
-     ? o.CloneFrom.Items.Select(i => new OrderItem
-     {
-         Product = i.Product,
-         Quantity = i.Quantity
-     }).ToArray()
-     : o.AsComputedUntracked().Items, // Computed expression
-   c => c.CurrentValue(), // Change calculation
-   c => c.ReuseItemsByKey(e => new { e.Product })); // Other options
-```
-
-### 👀 Computed Observers
-**React to changes** with event-driven callbacks.  
-*Notify users, log data, or trigger workflows when values update.*
-
-```csharp
-modelBuilder.Entity<Person>().ComputedObserver(
-   p => p.Pets.Count(x => x.Type == PetType.Cat), // Observed expression
-   p => p.IsActive, // Filter
-   c => c.CurrentValue(), // Change calculation
-   async (person, numberOfCats) =>
-   {
-     Console.WriteLine($"Person {person.FullName} now has {numberOfCats} cats.");
-   }); // Callback
-```
-
-## Getting Started
-
-1. **Install the Package:**  
-    ```
-    dotnet add package LLL.AutoCompute.EFCore
-    ```
-
-2. **Enable AutoCompute:**  
-   ```csharp
-   dbContextOptions.UseAutoCompute();
+1. **Install the package:**
+   ```
+   dotnet add package LLL.AutoCompute.EFCore.Explorer
    ```
 
-3. **Map computed properties:**
-    ```csharp
-    modelBuilder.Entity<Person>().ComputedProperty(
-        p => p.NumberOfCats, // Property to map
-        p => p.Pets.Count(pet => pet.Type == PetType.Cat)); // Computed expression
-    ```
+2. **Register services and map the endpoints:**
+   ```csharp
+   services.AddAutoComputeExplorer();
+   app.MapAutoComputeExplorer<YourDbContext>("/auto-compute-explorer");
+   ```
 
-**Done!** Computed properties will now update automatically during `dbContext.SaveChanges()`. To also recalculate them when they are accessed, see [Recompute on Access](#recompute-on-access-experimental).
+3. **Open** `/auto-compute-explorer` in your browser.
 
-## How It Works
+**What's included**
 
-**Auto Compute** analyzes computed expressions and tracks all referenced data. When any of the referenced data changes, it traverses inverse navigations to identify affected entities and updates their computed properties accordingly.
+- **Entity Catalog**: all entities, with links to their schema and data.
+- **Schema Inspector**: properties (with type, PK, shadow flags), navigations, methods and observers of each entity. Computed members show their LINQ expression and everything they depend on.
+- **Data Browser**: paginated table with column selection, text search, per-column sorting, filters (=, >=, <=, >, <), and a filter for inconsistent rows by date range.
+- **Entity Detail View**: one entity with all its property, computed and method values; fix one or all of its computed members.
+- **Consistency Dashboard**: check any computed member (optionally since a date), see consistent, inconsistent and total counts, and fix inconsistencies in bulk.
+- **Computed Members & Observers List**: all computed members and observers across entities, with their dependencies and consistency status.
+- **Entity Context Graph**: interactive diagram (React Flow + dagre) of how changes propagate through entity relationships. Exportable as PNG/SVG.
 
-[Diagram](https://excalidraw.com/#json=fZqhU0GKni812toTdr2vZ,qkLdmgG9sw7w_24fgY9VOw)
+You can choose which methods appear in the schema with `MethodFilter`. The default already includes only public, non-static, parameterless, non-special methods:
 
-## Recompute on Access (Experimental)
+```csharp
+services.AddAutoComputeExplorer(options =>
+{
+    options.MethodFilter = m =>
+        m.IsPublic
+        && !m.IsStatic
+        && m.GetParameters().Length == 0
+        && !m.IsSpecialName;
+});
+```
 
-> **⚠️ Experimental:** This feature is under active development. The API and behavior may change in future releases.
+## Customizing expressions
 
-Computed properties are normally recalculated on `SaveChanges`, so reading one after changing its dependencies returns the old value until you save. With **`LLL.AutoCompute.EFCore.Proxies`**, a stale computed property is **recalculated when you access it**. It works through EF Core's entity proxies and only recalculates what changed.
+To rewrite parts of the expressions Auto Compute processes, add an expression modifier with `ConfigureAnalyzer`:
+
+```csharp
+dbContextOptions.UseAutoCompute(c => c.ConfigureAnalyzer((services, analyzer) =>
+    analyzer.AddExpressionModifier(new MyExpressionVisitor().Visit)));
+```
+
+It receives the services of the context. `AddDatabaseExpressionModifier` rewrites only the expressions translated to SQL, by the consistency checks and the migration backfill. The configuration runs when the model is built, and EF Core caches the model per context type, so contexts of the same type must configure Auto Compute the same way.
+
+## Experimental
+
+> **⚠️ Experimental:** These features are under active development. Their API and behavior may change in future releases.
+
+### Recompute on Access
+
+Computed values are normally recalculated on `SaveChanges`, so reading one after changing its dependencies gives the old value until you save. With **`LLL.AutoCompute.EFCore.Proxies`**, a stale value is **recalculated when you read it**. It works through EF Core's entity proxies and only recalculates what changed.
 
 1. **Install the package:**
    ```
@@ -237,7 +357,6 @@ Computed properties are normally recalculated on `SaveChanges`, so reading one a
    }
    ```
 
-**Example Usage:**
 ```csharp
 var person = dbContext.People.Include(p => p.Pets).First();
 person.Pets.Add(dbContext.CreateProxy<Pet>()); // New entities: CreateProxy, not new
@@ -248,22 +367,16 @@ person.NumberOfCats; // Recalculated during the get, before SaveChanges
 **Requirements:**
 - Members a computed depends on need a `virtual` getter, and a `virtual` setter when they have one. The model is checked when the first proxy is created, and the error lists what to fix.
 - Collections a computed depends on must implement `INotifyCollectionChanged` (like `ObservableCollection<T>`). Otherwise an error is logged and changes to that collection will not mark the computed as stale.
-- With `UseChangeTrackingProxies()`, use `HasChangeTrackingStrategy(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)`, because AutoCompute reads original values.
+- With `UseChangeTrackingProxies()`, use `HasChangeTrackingStrategy(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)`, because Auto Compute reads original values.
 - Entities created with `new` still have their computeds updated on `SaveChanges`, but are not recalculated on access.
 
-## Migration Backfill (Experimental)
+### Migration Backfill
 
-> **⚠️ Experimental:** This feature is under active development. The API and behavior may change in future releases.
-
-When a computed property is added or its expression changes, existing rows need to be updated. Auto Compute can **automatically generate UPDATE SQL** in your EF Core migrations.
-
-Disabled by default. To opt in:
+When a computed property is added or its expression changes, the rows that already exist need the new value. Auto Compute can **write the UPDATE SQL for you** in your EF Core migrations. It is off by default; to opt in:
 
 ```csharp
 dbContextOptions.UseAutoCompute(c => c.EnableBackfillInMigrations());
 ```
-
-### Example
 
 ```csharp
 // Change a computed expression:
@@ -278,77 +391,20 @@ Running `dotnet ef migrations add UpdateTotal` generates:
 migrationBuilder.Sql("UPDATE orders SET total = (price * quantity) + tax");
 ```
 
-### Limitations
+**Limitations**
 
-- Expressions that reference **navigation properties** (e.g., `e.Order.Price`) may not be translatable by `ExecuteUpdate`. In those cases, a comment is generated and you need to write the UPDATE SQL manually.
-- The database must be **running** during `dotnet ef migrations add` since SQL is captured via an interceptor.
+- Expressions that reference **navigation properties** (e.g., `e.Order.Price`) may not be translatable by `ExecuteUpdate`. In those cases a comment is generated and you need to write the UPDATE SQL yourself.
+- The database must be **running** during `dotnet ef migrations add`, since the SQL is captured through an interceptor.
 
-## Explorer UI
+## Contributing
 
-A **web-based dashboard** for inspecting your Auto Compute setup at runtime — browse entity schemas, check consistency, fix stale data, and visualize change propagation flows.
-
-### Setup
-
-1. **Install the package:**
-    ```
-    dotnet add package LLL.AutoCompute.EFCore.Explorer
-    ```
-
-2. **Register services:**
-    ```csharp
-    services.AddAutoComputeExplorer();
-    ```
-
-3. **Map the endpoints:**
-    ```csharp
-    app.MapAutoComputeExplorer<YourDbContext>("/auto-compute-explorer");
-    ```
-
-4. **Navigate to** `/auto-compute-explorer` in your browser.
-
-### What's included
-
-- **Entity Catalog** — lists all entities with links to their schema and data.
-- **Schema Inspector** — view properties (with type, PK, shadow flags), navigations, methods, and observers for each entity. Computed members show their LINQ expression and full dependency chain.
-- **Data Browser** — paginated table with column selection, text search, per-column sorting, dynamic filters (=, >=, <=, >, <), and inconsistency filtering by date range.
-- **Entity Detail View** — inspect a single entity instance with all property, computed, and method values; fix individual or all computed members.
-- **Consistency Dashboard** — check consistency of any computed member (with optional "since" date), see consistent/inconsistent/total counts, and bulk-fix inconsistencies.
-- **Computed Members & Observers List** — cross-entity view of all computed members and observers with their dependencies and consistency status.
-- **Entity Context Graph** — interactive node-link diagram (powered by React Flow + dagre) showing how changes propagate through entity relationships. Exportable as PNG/SVG.
-
-### Options
-
-You can customize which methods appear in the schema via `MethodFilter`:
-
-```csharp
-services.AddAutoComputeExplorer(options =>
-{
-    options.MethodFilter = m =>
-        m.IsPublic
-        && !m.IsStatic
-        && m.GetParameters().Length == 0
-        && !m.IsSpecialName;
-});
+```bash
+dotnet build
+dotnet test
 ```
 
-The default filter already includes only public, non-static, parameterless, non-special methods.
-
-## Roadmap
-
-- [x] Computed properties, collections and references
-- [x] Incremental computed properties
-   - [x] Incremental calculation
-   - [x] Load all navigation items to evaluate Linq All/Any/Contains
-   - [x] Load necessary navigation items to evaluate Linq Distinct
-- [x] Computed observers
-- [x] Methods to query inconsistent entities
-- [x] Methods to fix inconsistent entities
-- [x] Web-based UI for schema introspection, consistency check and fix
-- [x] Automatic migration backfill SQL generation
-- [ ] Async queue-based update for hot computed properties
-  - [ ] Throttled update - Update X seconds after the first change
-  - [ ] Debounced update - Update X seconds after the last change
-- [ ] Periodic consistency check and fixes
+The projects target .NET 10 and 11. See [AGENTS.md](AGENTS.md) for the conventions.
 
 ## License
+
 MIT licensed. See [LICENSE](LICENSE) for details.
