@@ -7,7 +7,7 @@ namespace LLL.AutoCompute.ExpressiveSharp;
 /// <summary>
 /// Resolves members marked with <c>[Expressive]</c> (ExpressiveSharp), by building <c>e =&gt; e.Member</c> and letting
 /// ExpressiveSharp inline the expression it generated. Register it with
-/// <c>UseAutoCompute(c =&gt; c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()))</c>.
+/// <c>UseAutoCompute(c =&gt; c.AddExpressionResolver&lt;ExpressiveSharpExpressionResolver&gt;())</c>, or just <c>AddExpressiveSharp()</c>.
 /// </summary>
 public sealed class ExpressiveSharpExpressionResolver : IExpressionResolver
 {
