@@ -43,27 +43,16 @@ public class AutoComputeProjectablesTests
 {
     private static DbContextOptions Options<TContext>(SqliteConnection connection, bool projectables = true)
         where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).EnableServiceProviderCaching(false).UseAutoCompute(c =>
+        => TestDb.Options<TContext>(connection, c =>
         {
             if (projectables)
                 c.AddProjectables();
         });
-        return builder.Options;
-    }
-
-    private static async Task<SqliteConnection> Open()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        return connection;
-    }
 
     [Fact]
     public async Task AddProjectables_AttributeCanPointToAProjectableMethod_ExpandingNestedMembers()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcProjectableOrder>(Options<AcSingleEntityContext<AcProjectableOrder>>(connection));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcProjectableOrder { Id = 1, Quantity = 2, Price = 3 };
@@ -79,7 +68,7 @@ public class AutoComputeProjectablesTests
     [Fact]
     public async Task AddProjectables_AttributeCanPointToAProjectableProperty()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcProjectableProperty>(Options<AcSingleEntityContext<AcProjectableProperty>>(connection));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcProjectableProperty { Id = 1, Name = "abc" };
@@ -91,7 +80,7 @@ public class AutoComputeProjectablesTests
     [Fact]
     public async Task AddProjectables_ExpandsProjectableMembersInFluentExpressions()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcProjectableFluent>(
             Options<AcSingleEntityContext<AcProjectableFluent>>(connection),
             b => b.Entity<AcProjectableFluent>().ComputedProperty(e => e.V, e => e.CalculateDoubled()));
@@ -109,7 +98,7 @@ public class AutoComputeProjectablesTests
     [Fact]
     public async Task WithoutAddProjectables_AnAttributePointingToAProjectableMemberFails()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcProjectableOrder>(
             Options<AcSingleEntityContext<AcProjectableOrder>>(connection, projectables: false));
 

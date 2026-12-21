@@ -42,25 +42,15 @@ public class DeclaredContext(DbContextOptions options, bool changeTracking) : Db
 }
 
 /// <summary>A computed declared with the attribute behaves like one declared with the fluent API, proxies included.</summary>
-public class AttributeDeclaredTests : IAsyncLifetime
+public class AttributeDeclaredTests : SqliteTests
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public async Task InitializeAsync() => await _connection.OpenAsync();
-
-    public async Task DisposeAsync() => await _connection.DisposeAsync();
-
     private DeclaredContext CreateContext(ProxyMode mode, bool autoComputeProxies)
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute();
-        if (mode is ProxyMode.LazyLoading or ProxyMode.Both)
-            builder.UseLazyLoadingProxies();
-        if (mode is ProxyMode.ChangeTracking or ProxyMode.Both)
-            builder.UseChangeTrackingProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseProxies(mode);
         if (autoComputeProxies)
             builder.UseAutoComputeProxies();
 
-        return mode is ProxyMode.ChangeTracking or ProxyMode.Both
+        return mode.TracksChanges()
             ? new ChangeTrackingDeclaredContext(builder.Options)
             : new DeclaredContext(builder.Options, changeTracking: false);
     }

@@ -9,39 +9,24 @@ namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
 public class AutoComputeStaticTests
 {
     private static DbContextOptions Options<TContext>(
-        SqliteConnection connection,
+        SqliteConnection? connection = null,
         bool serviceProviderCaching = false,
         params IExpressionResolver[] resolvers) where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).UseAutoCompute(c =>
-        {
-            foreach (var resolver in resolvers)
-                c.AddExpressionResolver(resolver);
-        });
-        if (!serviceProviderCaching)
-            builder.EnableServiceProviderCaching(false);
-        return builder.Options;
-    }
-
-    private static async Task<SqliteConnection> Open()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        return connection;
-    }
+        => TestDb.Options<TContext>(
+            connection,
+            c => { foreach (var resolver in resolvers) c.AddExpressionResolver(resolver); },
+            serviceProviderCaching);
 
     private static IModel BuildModel<TEntity>() where TEntity : class
     {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        using var context = new AcSingleEntityContext<TEntity>(Options<AcSingleEntityContext<TEntity>>(connection));
+        using var context = new AcSingleEntityContext<TEntity>(TestDb.Options<AcSingleEntityContext<TEntity>>());
         return context.Model;
     }
 
     [Fact]
     public async Task StaticFieldPropertyAndMethod_NeedNoResolver()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcStaticFlavours>(Options<AcSingleEntityContext<AcStaticFlavours>>(connection));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcStaticFlavours { Id = 1, Name = "abcd", N = 5 };
@@ -58,8 +43,7 @@ public class AutoComputeStaticTests
     [Fact]
     public void InstanceMemberWithoutAResolver_FailsWithGuidance()
     {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        using var context = new AcSingleEntityContext<AcNotExpressive>(Options<AcSingleEntityContext<AcNotExpressive>>(connection));
+        using var context = new AcSingleEntityContext<AcNotExpressive>(Options<AcSingleEntityContext<AcNotExpressive>>());
         var build = () => context.Model;
         build.Should().Throw<Exception>().Which.ToString()
             .Should().Contain("no expression resolver handles")
@@ -69,9 +53,8 @@ public class AutoComputeStaticTests
     [Fact]
     public void ResolverThatDeclinesEverything_FailsWithGuidance()
     {
-        using var connection = new SqliteConnection("Data Source=:memory:");
         using var context = new AcSingleEntityContext<AcNotExpressive>(
-            Options<AcSingleEntityContext<AcNotExpressive>>(connection, resolvers: new FakeResolver()));
+            Options<AcSingleEntityContext<AcNotExpressive>>(resolvers: new FakeResolver()));
         var build = () => context.Model;
         build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
     }
@@ -79,9 +62,8 @@ public class AutoComputeStaticTests
     [Fact]
     public void ResolverReturningTheOpaqueCall_FailsSayingNothingGeneratedTheExpression()
     {
-        using var connection = new SqliteConnection("Data Source=:memory:");
         using var context = new AcSingleEntityContext<AcNotExpressive>(
-            Options<AcSingleEntityContext<AcNotExpressive>>(connection, resolvers: new OpaqueResolver()));
+            Options<AcSingleEntityContext<AcNotExpressive>>(resolvers: new OpaqueResolver()));
         var build = () => context.Model;
         build.Should().Throw<Exception>().Which.ToString().Should().Contain("has no generated expression");
     }
@@ -89,7 +71,7 @@ public class AutoComputeStaticTests
     [Fact]
     public async Task CustomResolver_SuppliesTheExpression()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcCustomResolved>(
             Options<AcSingleEntityContext<AcCustomResolved>>(connection, resolvers: new FakeResolver()));
         await context.Database.EnsureCreatedAsync();
@@ -106,7 +88,7 @@ public class AutoComputeStaticTests
     [Fact]
     public async Task MemberDeclaredByAnotherType_IsFoundThroughDeclaringType()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcOtherType>(
             Options<AcSingleEntityContext<AcOtherType>>(connection));
         await context.Database.EnsureCreatedAsync();
@@ -119,7 +101,7 @@ public class AutoComputeStaticTests
     [Fact]
     public async Task MemberMissingFromTheDeclaringType_FailsNamingThatType()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcOtherTypeMissing>(
             Options<AcSingleEntityContext<AcOtherTypeMissing>>(connection));
 
@@ -132,7 +114,7 @@ public class AutoComputeStaticTests
     [Fact]
     public async Task ResolverCanInterpretTheNameWithoutAnyMember()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcResolverOwnsLookup>(
             Options<AcSingleEntityContext<AcResolverOwnsLookup>>(connection, resolvers: new FakeResolver()));
         await context.Database.EnsureCreatedAsync();
@@ -145,7 +127,7 @@ public class AutoComputeStaticTests
     [Fact]
     public async Task FluentExpression_WinsOverTheAttribute()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcPrecedence>(
             Options<AcSingleEntityContext<AcPrecedence>>(connection),
             b => b.Entity<AcPrecedence>().Property(e => e.V).AutoCompute<AcPrecedence, int>(e => e.N * 10));
@@ -161,7 +143,7 @@ public class AutoComputeStaticTests
     [Fact]
     public async Task ExpressionModifiers_ApplyToAttributeDeclaredComputeds()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         var builder = new DbContextOptionsBuilder<AcSingleEntityContext<AcModified>>();
         builder.UseSqlite(connection).EnableServiceProviderCaching(false).UseAutoCompute(c => c.ConfigureAnalyzer(
             (_, analyzer) => analyzer.AddExpressionModifier(expression =>

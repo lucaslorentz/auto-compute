@@ -25,32 +25,22 @@ public class AutoComputeExpressiveSharpTests
         bool backfill = false,
         bool expressiveSharp = false,
         Action<ComputedOptionsBuilder>? configure = null) where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).UseAutoCompute(c =>
-        {
-            if (expressiveSharp)
-                c.AddExpressiveSharp();
-            configure?.Invoke(c);
-            if (backfill)
-                c.EnableBackfillInMigrations();
-        });
-        if (!serviceProviderCaching)
-            builder.EnableServiceProviderCaching(false);
-        return builder.Options;
-    }
-
-    private static async Task<SqliteConnection> Open()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        return connection;
-    }
+        => TestDb.Options<TContext>(
+            connection,
+            c =>
+            {
+                if (expressiveSharp)
+                    c.AddExpressiveSharp();
+                configure?.Invoke(c);
+                if (backfill)
+                    c.EnableBackfillInMigrations();
+            },
+            serviceProviderCaching);
 
     [Fact]
     public async Task ExpressiveResolver_ExpandsNestedMembersRecursively()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcNestedExpressive>(
             Options<AcSingleEntityContext<AcNestedExpressive>>(connection, configure: c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver())));
         await context.Database.EnsureCreatedAsync();
@@ -79,7 +69,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task AddExpressiveSharp_AttributeCanPointToAnExpressiveMember()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcNestedExpressive>(
             Options<AcSingleEntityContext<AcNestedExpressive>>(connection, expressiveSharp: true));
         await context.Database.EnsureCreatedAsync();
@@ -96,7 +86,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task AddExpressiveSharp_ExpandsExpressiveMembersInFluentExpressions()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcFluentExpressive>(
             Options<AcSingleEntityContext<AcFluentExpressive>>(connection, expressiveSharp: true),
             b => b.Entity<AcFluentExpressive>().ComputedProperty(e => e.V, e => e.CalculateDoubled()));
@@ -114,7 +104,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task WithoutAddExpressiveSharp_AFluentExpressionCallingAnExpressiveMemberIsOpaque()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcFluentExpressive>(
             Options<AcSingleEntityContext<AcFluentExpressive>>(connection),
             b => b.Entity<AcFluentExpressive>().ComputedProperty(e => e.V, e => e.CalculateDoubled()));
@@ -127,7 +117,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task ContextsWithAndWithoutAddExpressiveSharp_DoNotShareTheServiceProviderOrTheModel()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
 
         using (var with = new AcSingleEntityContext<AcOverloaded>(
             Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, expressiveSharp: true)))
@@ -142,7 +132,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task ContextsWithDifferentResolvers_DoNotShareTheServiceProviderOrTheModel()
     {
-        await using var connection = await Open();
+        await using var connection = await TestDb.Open();
 
         // Same context type, service provider caching ON (the default): the first model must not leak to the second.
         using (var withResolver = new AcSingleEntityContext<AcOverloaded>(

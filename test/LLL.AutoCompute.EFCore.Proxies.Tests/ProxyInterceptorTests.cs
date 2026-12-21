@@ -7,24 +7,20 @@ using Microsoft.EntityFrameworkCore.Proxies.Internal;
 
 namespace LLL.AutoCompute.EFCore.Proxies.Tests;
 
-public class ProxyInterceptorTests : IAsyncLifetime
+public class ProxyInterceptorTests : SqliteTests
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public async Task InitializeAsync()
+    public override async Task InitializeAsync()
     {
-        await _connection.OpenAsync();
+        await base.InitializeAsync();
 
-        await using var context = new BlogContext(new DbContextOptionsBuilder<BlogContext>().UseSqlite(_connection).Options);
+        await using var context = new BlogContext(new DbContextOptionsBuilder<BlogContext>().UseSqlite(Connection).Options);
         await context.Database.EnsureCreatedAsync();
         context.Add(new Blog { Id = 1, Name = "blog", Posts = { new Post { Id = 1, Title = "first" }, new Post { Id = 2, Title = "second" } } });
         context.Add(new Tag { Id = 1, Label = "tag" });
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _connection.DisposeAsync();
-
-    private DbContextOptionsBuilder Builder() => new DbContextOptionsBuilder().UseSqlite(_connection);
+    private DbContextOptionsBuilder Builder() => new DbContextOptionsBuilder().UseSqlite(Connection);
 
     private static BlogContext Create(DbContextOptionsBuilder builder) => new(builder.Options);
 

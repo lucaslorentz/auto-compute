@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.Incremental;
 
-public class ComputedPropertyTests
+public class IncrementalComputedPropertyTests
 {
     [Fact]
     public async Task TestCollectionElementAdded()

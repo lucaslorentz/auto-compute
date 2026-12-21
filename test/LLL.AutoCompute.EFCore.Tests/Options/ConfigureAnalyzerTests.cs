@@ -32,14 +32,10 @@ public class ConfigureAnalyzerTests
         return builder;
     }
 
-    // Service provider caching is on (the default), so both context types share EF Core's internal service provider.
+    // Service provider caching is on, so both context types share EF Core's internal service provider.
     private static DbContextOptions<TContext> Options<TContext>(Action<IServiceProvider, ComputedExpressionAnalyzer> configure)
         where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite("Data Source=:memory:").UseAutoCompute(c => c.ConfigureAnalyzer(configure));
-        return builder.Options;
-    }
+        => TestDb.Options<TContext>(autoCompute: c => c.ConfigureAnalyzer(configure), serviceProviderCaching: true);
 
     [Fact]
     public void ContextTypesSharingTheServiceProvider_EachUseTheirOwnConfiguration()

@@ -83,8 +83,7 @@ public sealed class AcDatabase : IAsyncDisposable
 
     public static async Task<AcDatabase> Create(ProxyMode mode, Action<AcContext>? seed = null)
     {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        var connection = await TestDb.Open();
         var database = new AcDatabase(connection, mode);
         await using (var context = database.NewContext())
         {

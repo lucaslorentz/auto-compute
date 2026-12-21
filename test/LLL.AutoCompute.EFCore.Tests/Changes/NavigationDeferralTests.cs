@@ -9,13 +9,9 @@ public class NavigationDeferralTests
     [Fact]
     public async Task ChangePropagationTarget_LoadedEntities_UpdatesLoadedOrderOnly()
     {
-        await using var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
 
-        var options = new DbContextOptionsBuilder<LoadedOnlyDeferralDbContext>()
-            .UseSqlite(connection)
-            .UseAutoCompute()
-            .Options;
+        var options = TestDb.Options<LoadedOnlyDeferralDbContext>(connection, serviceProviderCaching: true);
 
         await using (var setupDbContext = new LoadedOnlyDeferralDbContext(options))
         {
@@ -53,13 +49,9 @@ public class NavigationDeferralTests
     [Fact]
     public async Task ChangePropagationTarget_LoadedEntities_OnForwardNavigation_UpdatesAllOrders()
     {
-        await using var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
 
-        var options = new DbContextOptionsBuilder<ForwardOnlyDeferralDbContext>()
-            .UseSqlite(connection)
-            .UseAutoCompute()
-            .Options;
+        var options = TestDb.Options<ForwardOnlyDeferralDbContext>(connection, serviceProviderCaching: true);
 
         await using (var setupDbContext = new ForwardOnlyDeferralDbContext(options))
         {
@@ -100,13 +92,9 @@ public class NavigationDeferralTests
     [Fact]
     public async Task ChangePropagationTarget_LoadedEntities_ThrowsForDeferredInverseNavigationsInSameComputed()
     {
-        await using var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
 
-        var options = new DbContextOptionsBuilder<DeferredInverseLoopDbContext>()
-            .UseSqlite(connection)
-            .UseAutoCompute()
-            .Options;
+        var options = TestDb.Options<DeferredInverseLoopDbContext>(connection, serviceProviderCaching: true);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
@@ -122,13 +110,9 @@ public class NavigationDeferralTests
     [Fact]
     public async Task ChangePropagationTarget_LoadedEntities_ThrowsWhenAffectsLoadedEntitiesAfterNonResolvingContext_MultiHop()
     {
-        await using var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
 
-        var options = new DbContextOptionsBuilder<DeferredMultiHopLoopDbContext>()
-            .UseSqlite(connection)
-            .UseAutoCompute()
-            .Options;
+        var options = TestDb.Options<DeferredMultiHopLoopDbContext>(connection, serviceProviderCaching: true);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
@@ -143,13 +127,9 @@ public class NavigationDeferralTests
     [Fact]
     public async Task ChangePropagationTarget_LoadedEntities_ThrowsWhenAffectsLoadedEntitiesAfterNonResolvingContext()
     {
-        await using var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
 
-        var options = new DbContextOptionsBuilder<DeferredNoConflictDbContext>()
-            .UseSqlite(connection)
-            .UseAutoCompute()
-            .Options;
+        var options = TestDb.Options<DeferredNoConflictDbContext>(connection, serviceProviderCaching: true);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
@@ -165,13 +145,9 @@ public class NavigationDeferralTests
     [Fact]
     public async Task ChangePropagationTarget_LoadedEntities_DoesNotThrowWhenNavigationHasNoInverse()
     {
-        await using var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
 
-        var options = new DbContextOptionsBuilder<DeferredWithoutInverseDbContext>()
-            .UseSqlite(connection)
-            .UseAutoCompute()
-            .Options;
+        var options = TestDb.Options<DeferredWithoutInverseDbContext>(connection, serviceProviderCaching: true);
 
         await using var dbContext = new DeferredWithoutInverseDbContext(options);
         await dbContext.Database.EnsureCreatedAsync();

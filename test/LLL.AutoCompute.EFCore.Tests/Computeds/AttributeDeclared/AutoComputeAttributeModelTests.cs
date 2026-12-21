@@ -11,19 +11,10 @@ namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
 public class AutoComputeAttributeModelTests
 {
     private static DbContextOptions Options<TContext>(SqliteConnection? connection = null) where TContext : DbContext
-        => new DbContextOptionsBuilder<TContext>()
-            .UseSqlite(connection ?? new SqliteConnection("Data Source=:memory:"))
-            .UseAutoCompute(AcOptions.Configure)
-            .EnableServiceProviderCaching(false)
-            .Options;
+        => TestDb.Options<TContext>(connection, AcOptions.Configure);
 
     private static DbContextOptions ProxyOptions<TContext>() where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(new SqliteConnection("Data Source=:memory:")).UseChangeTrackingProxies().UseAutoCompute(AcOptions.Configure)
-            .EnableServiceProviderCaching(false);
-        return builder.Options;
-    }
+        => TestDb.Options<TContext>(autoCompute: AcOptions.Configure, configure: b => b.UseChangeTrackingProxies());
 
     private static IModel BuildModel<TEntity>() where TEntity : class
     {
@@ -34,8 +25,7 @@ public class AutoComputeAttributeModelTests
     [Fact]
     public async Task FluentApiTakesPrecedenceAndIgnoreIsRespected()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
         await using var context = new AcOverrideContext(Options<AcOverrideContext>(connection));
         await context.Database.EnsureCreatedAsync();
         var person = new AcPerson { Id = 1, Name = "Alice" };
@@ -57,8 +47,7 @@ public class AutoComputeAttributeModelTests
     [Fact]
     public async Task InheritedPropertyIsRegisteredOnce_AndAppliesToDerivedTypes()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
         await using var context = new AcInheritanceContext(Options<AcInheritanceContext>(connection));
         await context.Database.EnsureCreatedAsync();
         context.Add(new AcDerived { Value = 3 });
@@ -73,8 +62,7 @@ public class AutoComputeAttributeModelTests
     [Fact]
     public async Task VirtualComputation_DispatchesToTheOverrideOfTheRuntimeType()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
         await using (var context = new AcShapeContext(Options<AcShapeContext>(connection)))
         {
             await context.Database.EnsureCreatedAsync();
@@ -100,8 +88,7 @@ public class AutoComputeAttributeModelTests
     [Fact]
     public async Task OverloadedName_UsesTheParameterlessOverload()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        await using var connection = await TestDb.Open();
         await using var context = new AcSingleEntityContext<AcOverloaded>(Options<AcSingleEntityContext<AcOverloaded>>(connection));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcOverloaded { Id = 1, Source = 21 };

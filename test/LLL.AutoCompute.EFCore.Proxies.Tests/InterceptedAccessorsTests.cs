@@ -5,17 +5,11 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace LLL.AutoCompute.EFCore.Proxies.Tests;
 
-public class InterceptedAccessorsTests : IAsyncLifetime
+public class InterceptedAccessorsTests : SqliteTests
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
-    public async Task InitializeAsync() => await _connection.OpenAsync();
-
-    public async Task DisposeAsync() => await _connection.DisposeAsync();
-
     private InterceptedAccessors AccessorsOf<TEntity>()
     {
-        var options = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies();
+        var options = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies();
         using var context = new AuthorContext(options.Options, changeTracking: false);
         return InterceptedAccessors.For(context.Model.FindEntityType(typeof(TEntity))!);
     }
@@ -77,7 +71,7 @@ public class InterceptedAccessorsTests : IAsyncLifetime
     [Fact]
     public void TheAccessorsAreBuiltOncePerEntityType()
     {
-        var options = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies();
+        var options = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies();
         using var context = new AuthorContext(options.Options, changeTracking: false);
         var entityType = context.Model.FindEntityType(typeof(Author))!;
 

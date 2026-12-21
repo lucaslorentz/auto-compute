@@ -5,19 +5,14 @@ using Microsoft.Extensions.Logging;
 
 namespace LLL.AutoCompute.EFCore.Proxies.Tests;
 
-public class AutoComputeProxiesTests : IAsyncLifetime
+public class AutoComputeProxiesTests : SqliteTests
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly CapturingLoggerProvider _logs = new();
-
-    public async Task InitializeAsync() => await _connection.OpenAsync();
-
-    public async Task DisposeAsync() => await _connection.DisposeAsync();
 
     private AuthorContext CreateContext(ProxyMode mode, bool autoComputeProxies = true)
     {
         var builder = new DbContextOptionsBuilder()
-            .UseSqlite(_connection)
+            .UseSqlite(Connection)
             .UseLoggerFactory(LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(_logs)))
             .UseAutoCompute();
 
@@ -265,7 +260,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     public async Task ChangeTrackingProxiesWithoutOriginalValues_FailClearly()
     {
         // UseChangeTrackingProxies alone leaves the strategy ChangingAndChangedNotifications
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseChangeTrackingProxies().UseAutoComputeProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseChangeTrackingProxies().UseAutoComputeProxies();
         await using var context = new AuthorContext(builder.Options, changeTracking: false);
         await context.Database.EnsureCreatedAsync();
 
@@ -278,7 +273,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     [Fact]
     public async Task WithoutUseAutoCompute_FailsClearly()
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseLazyLoadingProxies().UseAutoComputeProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseLazyLoadingProxies().UseAutoComputeProxies();
 
         var build = () => new AuthorContext(builder.Options, false).Authors.ToList();
 
@@ -288,7 +283,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     [Fact]
     public async Task WithoutEntityProxies_FailsClearly()
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseAutoComputeProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseAutoComputeProxies();
 
         var build = () => new AuthorContext(builder.Options, false).Authors.ToList();
 
@@ -299,7 +294,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     public async Task ProxiesTurnedOff_FailClearly()
     {
         // UseLazyLoadingProxies(false) adds the EF Core extension, but creates no proxies
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseLazyLoadingProxies(false).UseAutoComputeProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseLazyLoadingProxies(false).UseAutoComputeProxies();
 
         var build = () => new AuthorContext(builder.Options, false).Authors.ToList();
 
@@ -309,7 +304,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     [Fact]
     public async Task TheOrderOfTheCallsDoesNotMatter()
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoComputeProxies().UseAutoCompute().UseLazyLoadingProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoComputeProxies().UseAutoCompute().UseLazyLoadingProxies();
         await using var context = new AuthorContext(builder.Options, false);
         await context.Database.EnsureCreatedAsync();
 
@@ -321,7 +316,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     [Fact]
     public async Task ComputedMemberThatIsNotVirtual_FailsClearly()
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies();
         await using var context = new NonVirtualContext(builder.Options);
         await context.Database.EnsureCreatedAsync();
 
@@ -333,7 +328,7 @@ public class AutoComputeProxiesTests : IAsyncLifetime
     [Fact]
     public async Task CollectionThatDoesNotNotify_LogsAnErrorWhenReadButStillReturnsIt()
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies()
+        var builder = new DbContextOptionsBuilder().UseSqlite(Connection).UseAutoCompute().UseLazyLoadingProxies().UseAutoComputeProxies()
             .UseLoggerFactory(LoggerFactory.Create(b => b.AddProvider(_logs)));
         await using var context = new PlainCollectionContext(builder.Options);
         await context.Database.EnsureCreatedAsync();

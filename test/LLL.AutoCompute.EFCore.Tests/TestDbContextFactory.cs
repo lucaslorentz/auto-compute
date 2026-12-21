@@ -20,8 +20,7 @@ public static class TestDbContextFactory
         bool useLazyLoadingProxies = true
     ) where TDbContext : DbContext, ITestDbContext
     {
-        var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        var connection = await TestDb.Open();
 
         var contextOptions = new DbContextOptionsBuilder<TDbContext>()
             .UseSqlite(connection)
