@@ -18,10 +18,7 @@ public class ManyToManyTests
 
         person2.Friends.Add(new Person { Id = "New" });
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person2, new ValueChange<int>(1, 2)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person2, new ValueChange<int>(1, 2)));
     }
 
     [Fact]
@@ -33,10 +30,7 @@ public class ManyToManyTests
         var newPerson = new Person { Id = "New", FriendsInverse = { person2 } };
         context.Add(newPerson);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person2, new ValueChange<int>(1, 2)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person2, new ValueChange<int>(1, 2)));
     }
 
     [Fact]
@@ -78,9 +72,6 @@ public class ManyToManyTests
 
         personA.FriendsInverse.RemoveAt(0);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { personB, new ValueChange<int>(1, 0)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (personB, new ValueChange<int>(1, 0)));
     }
 }

@@ -17,10 +17,7 @@ public class CollectionTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 2)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 2)));
     }
 
     [Fact]
@@ -32,10 +29,7 @@ public class CollectionTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange, Owner = person };
         context.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 2)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 2)));
     }
 
     [Fact]
@@ -74,9 +68,6 @@ public class CollectionTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Owner = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 0)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 0)));
     }
 }

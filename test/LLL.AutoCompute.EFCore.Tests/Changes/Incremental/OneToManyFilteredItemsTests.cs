@@ -20,10 +20,8 @@ public class OneToManyFilteredItemsTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person, new SetChange<Pet>{ Removed = [], Added = [pet]}}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.SetIncremental(),
+            (person, new SetChange<Pet>{ Removed = [], Added = [pet]}));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -36,10 +34,8 @@ public class OneToManyFilteredItemsTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange, Owner = person };
         context.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person, new SetChange<Pet> { Removed = [], Added = [pet]}}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.SetIncremental(),
+            (person, new SetChange<Pet> { Removed = [], Added = [pet]}));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -53,11 +49,9 @@ public class OneToManyFilteredItemsTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Owner = personB;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { personA, new SetChange<Pet>{ Removed = [pet], Added = []}},
-            { personB, new SetChange<Pet>{ Removed = [], Added = [pet]}}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.SetIncremental(),
+            (personA, new SetChange<Pet>{ Removed = [pet], Added = []}),
+            (personB, new SetChange<Pet>{ Removed = [], Added = [pet]}));
         context.Entry(personA).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
         context.Entry(personB).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
@@ -70,10 +64,8 @@ public class OneToManyFilteredItemsTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Color = PetColor.Other;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { pet.Owner!, new SetChange<Pet> { Removed = [pet], Added = []}}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.SetIncremental(),
+            (pet.Owner!, new SetChange<Pet> { Removed = [pet], Added = []}));
         context.Entry(pet.Owner!).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -88,10 +80,8 @@ public class OneToManyFilteredItemsTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         person.Pets.Remove(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person, new SetChange<Pet>{ Removed = [pet], Added = [] }}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.SetIncremental(),
+            (person, new SetChange<Pet>{ Removed = [pet], Added = [] }));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -104,10 +94,8 @@ public class OneToManyFilteredItemsTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Owner = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person, new SetChange<Pet>{ Removed = [pet], Added = []}}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.SetIncremental(),
+            (person, new SetChange<Pet>{ Removed = [pet], Added = []}));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -133,8 +121,7 @@ public class OneToManyFilteredItemsTests
             }}
         });
 
-        changes = await deltaProvider.GetChangesAsync();
-        changes.Should().BeEmpty();
+        await deltaProvider.ShouldHaveNoChanges();
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
 
         await context.Entry(person).Navigation(nameof(person.Pets)).LoadAsync();

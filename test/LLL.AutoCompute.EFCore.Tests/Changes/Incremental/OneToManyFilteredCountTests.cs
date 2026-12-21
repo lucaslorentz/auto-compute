@@ -19,10 +19,7 @@ public class OneToManyFilteredCountTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, 1}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.NumberIncremental(), (person, 1));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -35,10 +32,7 @@ public class OneToManyFilteredCountTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange, Owner = person };
         context.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, 1}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.NumberIncremental(), (person, 1));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -52,11 +46,7 @@ public class OneToManyFilteredCountTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Owner = personB;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { personA, -1},
-            { personB, 1}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.NumberIncremental(), (personA, -1), (personB, 1));
         context.Entry(personA).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
         context.Entry(personB).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
@@ -69,10 +59,7 @@ public class OneToManyFilteredCountTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Color = PetColor.Other;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { pet.Owner!, -1}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.NumberIncremental(), (pet.Owner!, -1));
         context.Entry(pet.Owner!).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -87,10 +74,7 @@ public class OneToManyFilteredCountTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         person.Pets.Remove(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, -1}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.NumberIncremental(), (person, -1));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -103,10 +87,7 @@ public class OneToManyFilteredCountTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Owner = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, -1}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.NumberIncremental(), (person, -1));
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
     }
 
@@ -124,22 +105,15 @@ public class OneToManyFilteredCountTests
 
         var deltaProvider = context.GetChangesProvider(_computedExpression, default, static c => c.NumberIncremental())!;
 
-        var changes = await deltaProvider.GetChangesAsync();
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, 1}
-        });
+        await deltaProvider.ShouldHaveChanges((person, 1));
 
-        changes = await deltaProvider.GetChangesAsync();
-        changes.Should().BeEmpty();
+        await deltaProvider.ShouldHaveNoChanges();
         context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
 
         await context.Entry(person).Navigation(nameof(person.Pets)).LoadAsync();
         var pet = person.Pets.First(p => p != newPet);
         person.Pets.Clear();
 
-        changes = await deltaProvider.GetChangesAsync();
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, -2}
-        });
+        await deltaProvider.ShouldHaveChanges((person, -2));
     }
 }

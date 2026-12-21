@@ -16,10 +16,8 @@ public class BasicOperationsTests
         var person = new Person { Id = "New", FirstName = "Jane", LastName = "Doe" };
         context!.Add(person);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<string?>>{
-            { person, new ValueChange<string?>(default, "Jane Doe")}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<string?>(default, "Jane Doe")));
     }
 
     [Fact]
@@ -30,10 +28,8 @@ public class BasicOperationsTests
         var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
         person.FirstName = "Modified";
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<string?>>{
-            { person, new ValueChange<string?>("John Doe", "Modified Doe")}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<string?>("John Doe", "Modified Doe")));
     }
 
     [Fact]

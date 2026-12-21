@@ -17,10 +17,7 @@ public class FilteredCollectionTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 2)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 2)));
     }
 
     [Fact]
@@ -32,10 +29,7 @@ public class FilteredCollectionTests
         var pet = new Cat { Id = "New", Color = PetColor.Orange, Owner = person };
         context.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 2)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 2)));
     }
 
     [Fact]
@@ -46,10 +40,7 @@ public class FilteredCollectionTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Color = PetColor.Other;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { pet.Owner!, new ValueChange<int>(1, 0)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (pet.Owner!, new ValueChange<int>(1, 0)));
     }
 
     [Fact]
@@ -61,10 +52,7 @@ public class FilteredCollectionTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         person.Pets.Remove(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 0)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 0)));
     }
 
     [Fact]
@@ -76,10 +64,7 @@ public class FilteredCollectionTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.Owner = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 0)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (person, new ValueChange<int>(1, 0)));
     }
 
     [Fact]
@@ -93,20 +78,13 @@ public class FilteredCollectionTests
 
         // Add a cat
         person.Pets.Add(new Cat { Id = "New", Color = PetColor.Orange });
-        var changes = await changesProvider.GetChangesAsync();
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(1, 2)}
-        });
+        await changesProvider.ShouldHaveChanges((person, new ValueChange<int>(1, 2)));
 
         // No other change
-        changes = await changesProvider.GetChangesAsync();
-        changes.Should().BeEmpty();
+        await changesProvider.ShouldHaveNoChanges();
 
         // Remove a cat
         person.Pets.RemoveAt(0);
-        changes = await changesProvider.GetChangesAsync();
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<int>>{
-            { person, new ValueChange<int>(2, 1)}
-        });
+        await changesProvider.ShouldHaveChanges((person, new ValueChange<int>(2, 1)));
     }
 }

@@ -90,68 +90,37 @@ public class NavigationDeferralTests
     }
 
     [Fact]
-    public async Task ChangePropagationTarget_LoadedEntities_ThrowsForDeferredInverseNavigationsInSameComputed()
-    {
-        await using var connection = await TestDb.Open();
-
-        var options = TestDb.Options<DeferredInverseLoopDbContext>(connection, serviceProviderCaching: true);
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var dbContext = new DeferredInverseLoopDbContext(options);
-            await dbContext.Database.EnsureCreatedAsync();
-        });
-
-        Assert.Contains("LoadedEntities", ex.Message);
-        Assert.Contains("LoopOrder.Items", ex.Message);
-        Assert.Contains("LoopItem.Order", ex.Message);
-    }
+    public Task ChangePropagationTarget_LoadedEntities_ThrowsForDeferredInverseNavigationsInSameComputed()
+        => ShouldRejectModel<DeferredInverseLoopDbContext>("LoadedEntities", "LoopOrder.Items", "LoopItem.Order");
 
     [Fact]
-    public async Task ChangePropagationTarget_LoadedEntities_ThrowsWhenAffectsLoadedEntitiesAfterNonResolvingContext_MultiHop()
-    {
-        await using var connection = await TestDb.Open();
-
-        var options = TestDb.Options<DeferredMultiHopLoopDbContext>(connection, serviceProviderCaching: true);
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var dbContext = new DeferredMultiHopLoopDbContext(options);
-            await dbContext.Database.EnsureCreatedAsync();
-        });
-
-        Assert.Contains("LoadedEntities", ex.Message);
-        Assert.Contains("HopB.C", ex.Message);
-    }
+    public Task ChangePropagationTarget_LoadedEntities_ThrowsWhenAffectsLoadedEntitiesAfterNonResolvingContext_MultiHop()
+        => ShouldRejectModel<DeferredMultiHopLoopDbContext>("LoadedEntities", "HopB.C");
 
     [Fact]
-    public async Task ChangePropagationTarget_LoadedEntities_ThrowsWhenAffectsLoadedEntitiesAfterNonResolvingContext()
-    {
-        await using var connection = await TestDb.Open();
-
-        var options = TestDb.Options<DeferredNoConflictDbContext>(connection, serviceProviderCaching: true);
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var dbContext = new DeferredNoConflictDbContext(options);
-            await dbContext.Database.EnsureCreatedAsync();
-        });
-
-        Assert.Contains("LoadedEntities", ex.Message);
-        Assert.Contains("NoConflictA.Bs", ex.Message);
-        Assert.Contains("NoConflictC.Bs", ex.Message);
-    }
+    public Task ChangePropagationTarget_LoadedEntities_ThrowsWhenAffectsLoadedEntitiesAfterNonResolvingContext()
+        => ShouldRejectModel<DeferredNoConflictDbContext>("LoadedEntities", "NoConflictA.Bs", "NoConflictC.Bs");
 
     [Fact]
-    public async Task ChangePropagationTarget_LoadedEntities_DoesNotThrowWhenNavigationHasNoInverse()
+    public Task ChangePropagationTarget_LoadedEntities_DoesNotThrowWhenNavigationHasNoInverse()
+        => ShouldAcceptModel<DeferredWithoutInverseDbContext>();
+    private static async Task ShouldRejectModel<TContext>(params string[] messageParts) where TContext : DbContext
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateDatabase<TContext>());
+        foreach (var part in messageParts)
+            Assert.Contains(part, ex.Message);
+    }
+
+    private static Task ShouldAcceptModel<TContext>() where TContext : DbContext => CreateDatabase<TContext>();
+
+    private static async Task CreateDatabase<TContext>() where TContext : DbContext
     {
         await using var connection = await TestDb.Open();
-
-        var options = TestDb.Options<DeferredWithoutInverseDbContext>(connection, serviceProviderCaching: true);
-
-        await using var dbContext = new DeferredWithoutInverseDbContext(options);
+        await using var dbContext = (TContext)Activator.CreateInstance(
+            typeof(TContext), TestDb.Options<TContext>(connection, serviceProviderCaching: true))!;
         await dbContext.Database.EnsureCreatedAsync();
     }
+
 }
 
 public class SharedOrder

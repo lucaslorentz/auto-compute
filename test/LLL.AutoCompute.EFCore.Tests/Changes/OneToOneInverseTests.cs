@@ -17,10 +17,7 @@ public class OneToOneInverseTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         person.FavoritePet = pet;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Pet, ValueChange<string?>>{
-            { pet, new ValueChange<string?>(null, "John")}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (pet, new ValueChange<string?>(null, "John")));
     }
 
     [Fact]
@@ -32,10 +29,7 @@ public class OneToOneInverseTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.FavoritePetInverse = person;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Pet, ValueChange<string?>>{
-            { pet, new ValueChange<string?>(null, "John")}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (pet, new ValueChange<string?>(null, "John")));
     }
 
     [Fact]
@@ -50,10 +44,8 @@ public class OneToOneInverseTests
 
         person.FirstName = "Modified";
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Pet, ValueChange<string?>>{
-            { pet, new ValueChange<string?>("John", "Modified")}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (pet, new ValueChange<string?>("John", "Modified")));
     }
 
     [Fact]
@@ -68,10 +60,7 @@ public class OneToOneInverseTests
 
         person.FavoritePet = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Pet, ValueChange<string?>>{
-            { pet, new ValueChange<string?>("John", null)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (pet, new ValueChange<string?>("John", null)));
     }
 
     [Fact]
@@ -86,9 +75,6 @@ public class OneToOneInverseTests
 
         pet.FavoritePetInverse = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Pet, ValueChange<string?>>{
-            { pet, new ValueChange<string?>("John", null)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(), (pet, new ValueChange<string?>("John", null)));
     }
 }

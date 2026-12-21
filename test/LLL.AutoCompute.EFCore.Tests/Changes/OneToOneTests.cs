@@ -17,10 +17,8 @@ public class OneToOneTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         person.FavoritePet = pet;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(null, PetColor.Orange)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<PetColor?>(null, PetColor.Orange)));
     }
 
     [Fact]
@@ -32,10 +30,8 @@ public class OneToOneTests
         var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
         pet.FavoritePetInverse = person;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(null, PetColor.Orange)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<PetColor?>(null, PetColor.Orange)));
     }
 
     [Fact]
@@ -50,10 +46,8 @@ public class OneToOneTests
 
         pet.Color = PetColor.Black;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(PetColor.Orange, PetColor.Black)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<PetColor?>(PetColor.Orange, PetColor.Black)));
     }
 
     [Fact]
@@ -68,10 +62,8 @@ public class OneToOneTests
 
         person.FavoritePet = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(PetColor.Orange, null)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<PetColor?>(PetColor.Orange, null)));
     }
 
     [Fact]
@@ -86,9 +78,7 @@ public class OneToOneTests
 
         pet.FavoritePetInverse = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(PetColor.Orange, null)}
-        });
+        await context.ShouldHaveChanges(_computedExpression, static c => c.ValueChange(),
+            (person, new ValueChange<PetColor?>(PetColor.Orange, null)));
     }
 }
