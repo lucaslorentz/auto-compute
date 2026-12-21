@@ -1,6 +1,5 @@
 using System.Linq.Expressions;
 using System.Reflection;
-using Microsoft.EntityFrameworkCore;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
 
@@ -85,16 +84,6 @@ public class AcNotExpressive
     public string Name { get; set; } = "";
     [AutoCompute(FromMember = nameof(Calc))] public int Value { get; protected set; }
     private int Calc() => Name.Length;   // missing [Expressive]
-}
-
-public class AcSingleEntityContext<TEntity>(DbContextOptions options, Action<ModelBuilder>? configure = null)
-    : DbContext(options) where TEntity : class
-{
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<TEntity>();
-        configure?.Invoke(modelBuilder);
-    }
 }
 
 /// <summary>The computation lives in another class, pointed to by <c>DeclaringType</c>.</summary>

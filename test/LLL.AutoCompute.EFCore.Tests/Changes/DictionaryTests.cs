@@ -2,20 +2,17 @@
 
 namespace LLL.AutoCompute.EFCore.Tests.Changes;
 
-public class DictionaryTests
+public class DictionaryTests : PersonTests
 {
     [Fact]
     public async Task TestDictionaryKey()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var pet = Context.PetA1;
         pet.Color = PetColor.Other;
 
-        var changes = await context.GetChangesAsync(
+        var changes = await GetChanges(
             (Person person) => person.Pets.ToDictionary(p => p).Where(kv => kv.Key.Color != null).Count(),
-            default,
-            static c => c.CurrentValue());
+            c => c.CurrentValue());
 
         changes.Keys.Should().BeEquivalentTo([pet.Owner]);
     }
@@ -23,15 +20,12 @@ public class DictionaryTests
     [Fact]
     public async Task TestDictionaryValue()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var pet = Context.PetA1;
         pet.Color = PetColor.Other;
 
-        var changes = await context.GetChangesAsync(
+        var changes = await GetChanges(
             (Person person) => person.Pets.ToDictionary(p => p.Id).Where(kv => kv.Value.Color != null).Count(),
-            default,
-            static c => c.CurrentValue());
+            c => c.CurrentValue());
 
         changes.Keys.Should().BeEquivalentTo([pet.Owner]);
     }

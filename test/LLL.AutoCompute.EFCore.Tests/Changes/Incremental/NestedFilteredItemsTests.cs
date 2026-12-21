@@ -1,64 +1,43 @@
 ﻿using System.Linq.Expressions;
 using AwesomeAssertions;
-using LLL.AutoCompute.ChangeCalculators;
 
 namespace LLL.AutoCompute.EFCore.Tests.Changes.Incremental;
 
-public class NestedFilteredItemsTests
+public class NestedFilteredItemsTests : PersonTests
 {
-    private static readonly Expression<Func<Person, IEnumerable<Pet>>> _computedExpression = person =>
-        person.Friends.SelectMany(f => f.Pets).Where(p => p.Color == PetColor.Orange);
+    private static readonly Expression<Func<Person, IEnumerable<Pet>>> _friendsOrangePets =
+        person => person.Friends.SelectMany(f => f.Pets).Where(p => p.Color == PetColor.Orange);
 
     [Fact]
     public async Task TestNestedCollectionElementModified()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
+        Context.PetA1.Color = PetColor.Other;
 
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        pet.Color = PetColor.Other;
-
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-
-        var person2 = context!.Set<Person>().Find(PersonDbContext.PersonBId)!;
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person2, new SetChange<Pet> { Removed = [pet], Added = [] }}
-        });
-        context.Entry(person2).Navigation(nameof(Person.Friends)).IsLoaded.Should().BeFalse();
+        (await GetChanges(_friendsOrangePets, c => c.SetIncremental())).ShouldBe(
+            (Context.PersonB, new() { Removed = [Context.PetA1], Added = [] }));
+        IsLoaded(Context.PersonB, nameof(Person.Friends)).Should().BeFalse();
     }
 
     [Fact]
     public async Task TestCollectionElementRemoved()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
+        var personB = Context.PersonB;
+        await Load(personB, nameof(Person.Friends));
+        personB.Friends.Clear();
 
-        var person2 = context!.Set<Person>().Find(PersonDbContext.PersonBId)!;
-        await context.Entry(person2).Navigation(nameof(Person.Friends)).LoadAsync();
-        person2.Friends.Clear();
-
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person2, new SetChange<Pet> { Removed = [pet], Added = []}}
-        });
+        (await GetChanges(_friendsOrangePets, c => c.SetIncremental())).ShouldBe(
+            (personB, new() { Removed = [Context.PetA1], Added = [] }));
     }
 
     [Fact]
     public async Task TestCollectionElementRemovedInverse()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var personA = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        await context.Entry(personA).Navigation(nameof(Person.FriendsInverse)).LoadAsync();
+        var personA = Context.PersonA;
+        await Load(personA, nameof(Person.FriendsInverse));
         personA.FriendsInverse.Clear();
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.SetIncremental());
-
-        var person2 = context!.Set<Person>().Find(PersonDbContext.PersonBId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        changes.Should().BeEquivalentTo(new Dictionary<Person, SetChange<Pet>>{
-            { person2, new SetChange<Pet> { Removed = [pet], Added = []}}
-        });
-        context.Entry(person2).Navigation(nameof(Person.Friends)).IsLoaded.Should().BeFalse();
+        (await GetChanges(_friendsOrangePets, c => c.SetIncremental())).ShouldBe(
+            (Context.PersonB, new() { Removed = [Context.PetA1], Added = [] }));
+        IsLoaded(Context.PersonB, nameof(Person.Friends)).Should().BeFalse();
     }
 }

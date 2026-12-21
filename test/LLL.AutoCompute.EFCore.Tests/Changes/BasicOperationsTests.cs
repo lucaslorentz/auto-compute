@@ -1,50 +1,35 @@
 ﻿using System.Linq.Expressions;
 using AwesomeAssertions;
-using LLL.AutoCompute.ChangeCalculators;
 
 namespace LLL.AutoCompute.EFCore.Tests.Changes;
 
-public class BasicOperationsTests
+public class BasicOperationsTests : PersonTests
 {
-    private static readonly Expression<Func<Person, string?>> _computedExpression = (Person p) => p.FirstName + " " + p.LastName;
+    private static readonly Expression<Func<Person, string?>> _fullName =
+        person => person.FirstName + " " + person.LastName;
 
     [Fact]
     public async Task TestCreate()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
         var person = new Person { Id = "New", FirstName = "Jane", LastName = "Doe" };
-        context!.Add(person);
+        Context.Add(person);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<string?>>{
-            { person, new ValueChange<string?>(default, "Jane Doe")}
-        });
+        (await GetChanges(_fullName, c => c.ValueChange())).ShouldBe((person, new(null, "Jane Doe")));
     }
 
     [Fact]
     public async Task TestModified()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
+        Context.PersonA.FirstName = "Modified";
 
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        person.FirstName = "Modified";
-
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<string?>>{
-            { person, new ValueChange<string?>("John Doe", "Modified Doe")}
-        });
+        (await GetChanges(_fullName, c => c.ValueChange())).ShouldBe((Context.PersonA, new("John Doe", "Modified Doe")));
     }
 
     [Fact]
     public async Task TestRemove()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
+        Context.Remove(Context.PersonA);
 
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        context.Remove(person);
-
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEmpty();
+        (await GetChanges(_fullName, c => c.ValueChange())).Should().BeEmpty();
     }
 }

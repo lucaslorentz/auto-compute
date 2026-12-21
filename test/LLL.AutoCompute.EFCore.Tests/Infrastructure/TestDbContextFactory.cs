@@ -7,21 +7,12 @@ namespace LLL.AutoCompute.EFCore.Tests;
 public static class TestDbContextFactory
 {
     public static async Task<TDbContext> Create<TDbContext>(
-        Func<DbContext, Task>? seedData = null,
-        bool useLazyLoadingProxies = true
-    ) where TDbContext : DbContext, ITestDbContext<TDbContext>
-    {
-        return await Create(TDbContext.Create, seedData, useLazyLoadingProxies);
-    }
-
-    public static async Task<TDbContext> Create<TDbContext>(
         Func<DbContextOptions, TDbContext> factory,
         Func<DbContext, Task>? seedData = null,
         bool useLazyLoadingProxies = true
     ) where TDbContext : DbContext, ITestDbContext
     {
-        var connection = new SqliteConnection("Filename=:memory:");
-        await connection.OpenAsync();
+        var connection = await TestDb.Open();
 
         var contextOptions = new DbContextOptionsBuilder<TDbContext>()
             .UseSqlite(connection)

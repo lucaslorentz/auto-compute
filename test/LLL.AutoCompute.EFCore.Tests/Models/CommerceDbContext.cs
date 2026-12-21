@@ -37,7 +37,7 @@ public class Product
 }
 
 class CommerceDbContext(DbContextOptions options)
-    : DbContext(options), ITestDbContext<CommerceDbContext>
+    : DbContext(options), ITestDbContext
 {
     public DbSet<Customer> Customers { get; set; } = default!;
     public DbSet<Order> Orders { get; set; } = default!;
@@ -133,10 +133,5 @@ class CommerceDbContext(DbContextOptions options)
         Add(productA);
         Add(productB);
         Add(order1);
-    }
-
-    public static CommerceDbContext Create(DbContextOptions options)
-    {
-        return new CommerceDbContext(options);
     }
 }

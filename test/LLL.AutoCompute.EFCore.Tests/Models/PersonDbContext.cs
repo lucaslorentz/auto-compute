@@ -65,20 +65,25 @@ public class FriendsJoin
     public virtual required Person ToPerson { get; init; }
 }
 
-record class PersonDbContextParams
+public record class PersonDbContextParams
 {
     public bool UseIncrementalComputation { get; set; }
     public Action<ModelBuilder>? SetupObservers { get; set; }
 }
 
-class PersonDbContext(
+public class PersonDbContext(
     DbContextOptions options,
     PersonDbContextParams parameters
-) : DbContext(options), ITestDbContext<PersonDbContext>
+) : DbContext(options), ITestDbContext
 {
     public const string PersonAId = "A";
     public const string PersonAPet1Id = "A.Pet.1";
     public const string PersonBId = "B";
+
+    // They query on each read: an entity is only tracked from the moment a test asks for it.
+    public Person PersonA => Set<Person>().Find(PersonAId)!;
+    public Person PersonB => Set<Person>().Find(PersonBId)!;
+    public Pet PetA1 => Set<Pet>().Find(PersonAPet1Id)!;
 
     public object? ConfigurationKey => parameters;
 
@@ -191,10 +196,5 @@ class PersonDbContext(
 
         Add(personA);
         Add(personB);
-    }
-
-    public static PersonDbContext Create(DbContextOptions options)
-    {
-        return new PersonDbContext(options, new PersonDbContextParams());
     }
 }

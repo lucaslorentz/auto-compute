@@ -76,7 +76,7 @@ public class LoadedProbeInterceptor(DbContext context, IEntityType entityType) :
     }
 }
 
-/// <summary>Only an entity type in the constructor, as the Carbono interceptor that loads a navigation before setting it.</summary>
+/// <summary>Only an entity type in the constructor.</summary>
 public class EntityTypeOnlyInterceptor(IEntityType entityType) : IInterceptor
 {
     public void Intercept(IInvocation invocation)

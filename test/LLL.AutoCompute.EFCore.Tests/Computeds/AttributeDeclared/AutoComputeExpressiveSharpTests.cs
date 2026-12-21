@@ -2,9 +2,7 @@ using AwesomeAssertions;
 using ExpressiveSharp;
 using LLL.AutoCompute.EFCore.Internal;
 using LLL.AutoCompute.ExpressiveSharp;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
 
@@ -19,41 +17,11 @@ public class AcFluentExpressive
 
 public class AutoComputeExpressiveSharpTests
 {
-    private static DbContextOptions Options<TContext>(
-        SqliteConnection connection,
-        bool serviceProviderCaching = false,
-        bool backfill = false,
-        bool expressiveSharp = false,
-        Action<ComputedOptionsBuilder>? configure = null) where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).UseAutoCompute(c =>
-        {
-            if (expressiveSharp)
-                c.AddExpressiveSharp();
-            configure?.Invoke(c);
-            if (backfill)
-                c.EnableBackfillInMigrations();
-        });
-        if (!serviceProviderCaching)
-            builder.EnableServiceProviderCaching(false);
-        return builder.Options;
-    }
-
-    private static async Task<SqliteConnection> Open()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        return connection;
-    }
-
     [Fact]
     public async Task ExpressiveResolver_ExpandsNestedMembersRecursively()
     {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcNestedExpressive>(
-            Options<AcSingleEntityContext<AcNestedExpressive>>(connection, configure: c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver())));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(
+            b => b.Entity<AcNestedExpressive>(), c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()));
         var entity = new AcNestedExpressive { Id = 1, N = 1 };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -67,7 +35,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public void AddExpressiveSharp_KeepsTheBuilderTypeForChaining()
     {
-        var builder = new DbContextOptionsBuilder<AcSingleEntityContext<AcFluentExpressive>>();
+        var builder = new DbContextOptionsBuilder();
         builder.UseSqlite("Data Source=:memory:").UseAutoCompute(c => c.AddExpressiveSharp().EnableBackfillInMigrations());
 
         var extension = builder.Options.FindExtension<ComputedOptionsExtension>()!;
@@ -79,10 +47,7 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task AddExpressiveSharp_AttributeCanPointToAnExpressiveMember()
     {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcNestedExpressive>(
-            Options<AcSingleEntityContext<AcNestedExpressive>>(connection, expressiveSharp: true));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(b => b.Entity<AcNestedExpressive>(), c => c.AddExpressiveSharp());
         var entity = new AcNestedExpressive { Id = 1, N = 1 };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -96,11 +61,8 @@ public class AutoComputeExpressiveSharpTests
     [Fact]
     public async Task AddExpressiveSharp_ExpandsExpressiveMembersInFluentExpressions()
     {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcFluentExpressive>(
-            Options<AcSingleEntityContext<AcFluentExpressive>>(connection, expressiveSharp: true),
-            b => b.Entity<AcFluentExpressive>().ComputedProperty(e => e.V, e => e.CalculateDoubled()));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(
+            b => b.Entity<AcFluentExpressive>().ComputedProperty(e => e.V, e => e.CalculateDoubled()), c => c.AddExpressiveSharp());
         var entity = new AcFluentExpressive { Id = 1, N = 4 };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -112,47 +74,25 @@ public class AutoComputeExpressiveSharpTests
     }
 
     [Fact]
-    public async Task WithoutAddExpressiveSharp_AFluentExpressionCallingAnExpressiveMemberIsOpaque()
-    {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcFluentExpressive>(
-            Options<AcSingleEntityContext<AcFluentExpressive>>(connection),
-            b => b.Entity<AcFluentExpressive>().ComputedProperty(e => e.V, e => e.CalculateDoubled()));
-
-        var build = () => context.Model;
-
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("doesn't have observed members");
-    }
+    public void WithoutAddExpressiveSharp_AFluentExpressionCallingAnExpressiveMemberIsOpaque()
+        => TestDb.GetModelError(b => b.Entity<AcFluentExpressive>().ComputedProperty(e => e.V, e => e.CalculateDoubled())).ToString()
+            .Should().Contain("doesn't have observed members");
 
     [Fact]
-    public async Task ContextsWithAndWithoutAddExpressiveSharp_DoNotShareTheServiceProviderOrTheModel()
-    {
-        await using var connection = await Open();
-
-        using (var with = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, expressiveSharp: true)))
-            with.Model.GetEntityTypes().Should().NotBeEmpty();
-
-        using var without = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true));
-        var build = () => without.Model;
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
-    }
+    public void ContextsWithAndWithoutAddExpressiveSharp_DoNotShareTheServiceProviderOrTheModel()
+        => ShouldNotShareTheModelWithAContextWithoutResolvers(c => c.AddExpressiveSharp());
 
     [Fact]
-    public async Task ContextsWithDifferentResolvers_DoNotShareTheServiceProviderOrTheModel()
+    public void ContextsWithDifferentResolvers_DoNotShareTheServiceProviderOrTheModel()
+        => ShouldNotShareTheModelWithAContextWithoutResolvers(c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()));
+
+    // Same context type, service provider caching ON (the default): the first model must not leak to the second.
+    private static void ShouldNotShareTheModelWithAContextWithoutResolvers(Action<ComputedOptionsBuilder> resolver)
     {
-        await using var connection = await Open();
+        TestDb.BuildModel(b => b.Entity<AcOverloaded>(), resolver, serviceProviderCaching: true)
+            .GetEntityTypes().Should().NotBeEmpty();
 
-        // Same context type, service provider caching ON (the default): the first model must not leak to the second.
-        using (var withResolver = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, configure: c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()))))
-            withResolver.Model.GetEntityTypes().Should().NotBeEmpty();
-
-        using var withoutResolver = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true));
-        var build = () => withoutResolver.Model;
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
+        TestDb.GetModelError(b => b.Entity<AcOverloaded>(), serviceProviderCaching: true).ToString()
+            .Should().Contain("no expression resolver handles");
     }
-
 }

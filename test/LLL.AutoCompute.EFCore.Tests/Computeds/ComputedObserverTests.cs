@@ -6,6 +6,11 @@ namespace LLL.AutoCompute.EFCore.Tests.Computeds;
 
 public class ComputedObserverTests
 {
+    private static readonly Expression<Func<Pet, IEnumerable<PetColor?>>> _untrackedConditionalNavigation =
+        p => p.AsComputedUntracked().Owner != null
+            ? p.AsComputedUntracked().Owner!.Pets.AsComputedTracked().Select(x => x.Color)
+            : p.AsComputedUntracked().FavoritePetInverse!.Pets.AsComputedTracked().Select(x => x.Color);
+
     [Fact]
     public async Task TestObservePropertiesCurrentValue()
     {
@@ -23,6 +28,7 @@ public class ComputedObserverTests
             (person, "Jane Doe")
         ]);
     }
+
     [Fact]
     public async Task TestObservePropertiesVoid()
     {
@@ -49,9 +55,9 @@ public class ComputedObserverTests
             c => c.CurrentValue(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
 
-        var pet1 = context.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var pet1 = context.PetA1;
 
         var newPet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(newPet);
@@ -71,7 +77,7 @@ public class ComputedObserverTests
             c => c.CurrentValueIncremental(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
 
         var newPet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(newPet);
@@ -91,7 +97,7 @@ public class ComputedObserverTests
             c => c.SetIncremental(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
 
         var newPet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(newPet);
@@ -114,7 +120,7 @@ public class ComputedObserverTests
             c => c.NumberIncremental(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
 
         var newPet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(newPet);
@@ -130,14 +136,11 @@ public class ComputedObserverTests
     public async Task TestObserveUntrackedConditionalNavigationOnAddedEntityIncremental()
     {
         using var context = await CreateContextWithObserver(
-            (Pet p) => p.AsComputedUntracked()
-                .Owner != null
-                    ? p.AsComputedUntracked().Owner!.Pets.AsComputedTracked().Select(x => x.Color)
-                    : p.AsComputedUntracked().FavoritePetInverse!.Pets.AsComputedTracked().Select(x => x.Color),
+            _untrackedConditionalNavigation,
             c => c.CurrentValueIncremental(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
 
         var newPet = new Cat { Id = "New", Color = PetColor.Orange, FavoritePetInverse = person };
         context.Add(newPet);
@@ -154,14 +157,11 @@ public class ComputedObserverTests
     public async Task TestObserveUntrackedConditionalNavigationOnAddedEntityFull()
     {
         using var context = await CreateContextWithObserver(
-            (Pet p) => p.AsComputedUntracked()
-                .Owner != null
-                    ? p.AsComputedUntracked().Owner!.Pets.AsComputedTracked().Select(x => x.Color)
-                    : p.AsComputedUntracked().FavoritePetInverse!.Pets.AsComputedTracked().Select(x => x.Color),
+            _untrackedConditionalNavigation,
             c => c.CurrentValue(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
 
         var newPet = new Cat { Id = "New", Color = PetColor.Orange, FavoritePetInverse = person };
         context.Add(newPet);
@@ -183,7 +183,7 @@ public class ComputedObserverTests
             c => c.CurrentValueIncremental(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
         var newPet = new Cat { Id = "New", Color = PetColor.Orange, FavoritePetInverse = person };
         context.Add(newPet);
 
@@ -201,7 +201,7 @@ public class ComputedObserverTests
             c => c.CurrentValueIncremental(),
             out var observedChanges);
 
-        var person = context.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = context.PersonA;
         var existingColors = person.Pets.Select(x => x.Color).ToList();
         var newPet = new Cat { Id = "New", Color = PetColor.Orange, Owner = person };
         context.Add(newPet);
@@ -221,8 +221,8 @@ public class ComputedObserverTests
             c => c.CurrentValueIncremental(),
             out var observedChanges);
 
-        var pet = context.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        var other = context.Set<Person>().First(p => p.Id != PersonDbContext.PersonAId);
+        var pet = context.PetA1;
+        var other = context.PersonB;
         pet.Owner = other;
 
         await context.SaveChangesAsync();
@@ -239,7 +239,7 @@ public class ComputedObserverTests
             c => c.CurrentValueIncremental(),
             out var observedChanges);
 
-        var pet = context.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var pet = context.PetA1;
         _ = pet.Owner;
         context.Remove(pet);
 

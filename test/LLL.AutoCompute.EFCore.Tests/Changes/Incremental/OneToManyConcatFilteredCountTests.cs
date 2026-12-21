@@ -3,9 +3,9 @@ using AwesomeAssertions;
 
 namespace LLL.AutoCompute.EFCore.Tests.Changes.Incremental;
 
-public class OneToManyConcatFilteredCountTests
+public class OneToManyConcatFilteredCountTests : PersonTests
 {
-    private static readonly Expression<Func<Person, int>> _computedExpression =
+    private static readonly Expression<Func<Person, int>> _orangeAndBlackPetsCount =
         person => person.Pets.Where(p => p.Color == PetColor.Orange)
             .Concat(person.Pets.Where(p => p.Color == PetColor.Black))
             .Count();
@@ -13,138 +13,81 @@ public class OneToManyConcatFilteredCountTests
     [Fact]
     public async Task TestCollectionElementAdded()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>(
-            useLazyLoadingProxies: false
-        );
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        await UseNewContext(useLazyLoadingProxies: false);
+        var person = Context.PersonA;
         var pet = new Cat { Id = "New", Color = PetColor.Orange };
         person.Pets.Add(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, 1}
-        });
-        context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
+        (await GetChanges(_orangeAndBlackPetsCount, c => c.NumberIncremental())).ShouldBe((person, 1));
+        IsLoaded(person, nameof(Person.Pets)).Should().BeFalse();
     }
 
     [Fact]
     public async Task TestCollectionElementAddedInverse()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
+        var person = Context.PersonA;
         var pet = new Cat { Id = "New", Color = PetColor.Orange, Owner = person };
-        context.Add(pet);
+        Context.Add(pet);
 
-        var changes = await context.GetChangesAsync(
-            _computedExpression,
-            default,
-            static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, 1}
-        });
-        context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task TestCollectionElementModifiedToBeFilteredOut()
-    {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        pet.Color = PetColor.Other;
-
-        var changes = await context.GetChangesAsync(
-            _computedExpression,
-            default,
-            static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { pet.Owner!, -1}
-        });
-        context.Entry(pet.Owner!).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task TestCollectionElementModifiedToContinue()
-    {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        pet.Color = PetColor.Black;
-
-        var changes = await context.GetChangesAsync(
-            _computedExpression,
-            default,
-            static c => c.NumberIncremental());
-        changes.Should().BeEmpty();
-        context.Entry(pet.Owner!).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
+        (await GetChanges(_orangeAndBlackPetsCount, c => c.NumberIncremental())).ShouldBe((person, 1));
+        IsLoaded(person, nameof(Person.Pets)).Should().BeFalse();
     }
 
     [Fact]
     public async Task TestCollectionElementRemoved()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>(
-            useLazyLoadingProxies: false
-        );
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        await UseNewContext(useLazyLoadingProxies: false);
+        var (person, pet) = (Context.PersonA, Context.PetA1);
         person.Pets.Remove(pet);
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, -1}
-        });
-        context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
+        (await GetChanges(_orangeAndBlackPetsCount, c => c.NumberIncremental())).ShouldBe((person, -1));
+        IsLoaded(person, nameof(Person.Pets)).Should().BeFalse();
     }
 
     [Fact]
     public async Task TestCollectionElementRemovedInverse()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var (person, pet) = (Context.PersonA, Context.PetA1);
         pet.Owner = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.NumberIncremental());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, -1}
-        });
-        context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
+        (await GetChanges(_orangeAndBlackPetsCount, c => c.NumberIncremental())).ShouldBe((person, -1));
+        IsLoaded(person, nameof(Person.Pets)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TestCollectionElementModifiedToBeFilteredOut()
+    {
+        var pet = Context.PetA1;
+        pet.Color = PetColor.Other;
+
+        (await GetChanges(_orangeAndBlackPetsCount, c => c.NumberIncremental())).ShouldBe((Context.PersonA, -1));
+        IsLoaded(Context.PersonA, nameof(Person.Pets)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TestCollectionElementModifiedToContinue()
+    {
+        var pet = Context.PetA1;
+        pet.Color = PetColor.Black;
+
+        (await GetChanges(_orangeAndBlackPetsCount, c => c.NumberIncremental())).Should().BeEmpty();
+        IsLoaded(Context.PersonA, nameof(Person.Pets)).Should().BeFalse();
     }
 
     [Fact]
     public async Task DeltaTest()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>(
-            useLazyLoadingProxies: false
-        );
+        await UseNewContext(useLazyLoadingProxies: false);
+        var person = Context.PersonA;
+        person.Pets.Add(new Cat { Id = "New", Color = PetColor.Orange });
+        var changesProvider = GetChangesProvider(_orangeAndBlackPetsCount, c => c.NumberIncremental());
 
-        // Add a cat
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = new Cat { Id = "New", Color = PetColor.Orange };
-        person.Pets.Add(pet);
+        (await changesProvider.GetChangesAsync()).ShouldBe((person, 1));
 
-        var provider = context.GetChangesProvider(
-            _computedExpression,
-            default,
-            c => c.NumberIncremental())!;
-
-        var changes = await provider.GetChangesAsync();
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, 1}
-        });
-
-        changes = await provider.GetChangesAsync();
-        changes.Should().BeEmpty();
+        (await changesProvider.GetChangesAsync()).Should().BeEmpty();
 
         person.Pets.Clear();
-        changes = await provider.GetChangesAsync();
-        changes.Should().BeEquivalentTo(new Dictionary<Person, int>{
-            { person, -1}
-        });
-        context.Entry(person).Navigation(nameof(Person.Pets)).IsLoaded.Should().BeFalse();
+        (await changesProvider.GetChangesAsync()).ShouldBe((person, -1));
+        IsLoaded(person, nameof(Person.Pets)).Should().BeFalse();
     }
 }

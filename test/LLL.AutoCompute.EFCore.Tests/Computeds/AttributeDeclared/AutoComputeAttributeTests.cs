@@ -83,18 +83,12 @@ public class AutoComputeAttributeTests
     public async Task ChangingDependencyScalar_UpdatesComputedOnSave(ProxyMode mode)
     {
         await using var database = await CreateDatabase(mode);
-        await using (var context = database.NewContext())
-        {
-            var pet = await context.Pets.SingleAsync(p => p.Id == 2);
-            pet.IsCat = true;
-            await context.SaveChangesAsync();
-        }
-        await using (var context = database.NewContext())
-        {
-            var alice = await context.People.SingleAsync(p => p.Id == 1);
-            alice.NumberOfCats.Should().Be(3);
-            alice.DoubleCats.Should().Be(6);
-        }
+
+        await database.Save(async context => (await context.Pets.SingleAsync(p => p.Id == 2)).IsCat = true);
+
+        var alice = await database.ReadPerson(1);
+        alice.NumberOfCats.Should().Be(3);
+        alice.DoubleCats.Should().Be(6);
     }
 
     [Theory]
@@ -102,25 +96,17 @@ public class AutoComputeAttributeTests
     public async Task AddingAndRemovingChildren_UpdatesComputedOnSave(ProxyMode mode)
     {
         await using var database = await CreateDatabase(mode);
-        await using (var context = database.NewContext())
+
+        await database.Save(async context =>
         {
-            var bob = await context.People.SingleAsync(p => p.Id == 2);
             var pet = database.New<AcPet>(context);
             pet.IsCat = true;
-            bob.Pets.Add(pet);
-            await context.SaveChangesAsync();
-        }
-        await using (var context = database.NewContext())
-        {
-            (await context.People.SingleAsync(p => p.Id == 2)).NumberOfCats.Should().Be(1);
-            var removed = await context.Pets.SingleAsync(p => p.Id == 1);
-            context.Pets.Remove(removed);
-            await context.SaveChangesAsync();
-        }
-        await using (var context = database.NewContext())
-        {
-            (await context.People.SingleAsync(p => p.Id == 1)).NumberOfCats.Should().Be(1);
-        }
+            (await context.People.SingleAsync(p => p.Id == 2)).Pets.Add(pet);
+        });
+        (await database.ReadPerson(2)).NumberOfCats.Should().Be(1);
+
+        await database.Save(async context => context.Pets.Remove(await context.Pets.SingleAsync(p => p.Id == 1)));
+        (await database.ReadPerson(1)).NumberOfCats.Should().Be(1);
     }
 
     [Theory]
@@ -128,17 +114,11 @@ public class AutoComputeAttributeTests
     public async Task MovingChildBetweenParents_UpdatesBoth(ProxyMode mode)
     {
         await using var database = await CreateDatabase(mode);
-        await using (var context = database.NewContext())
-        {
-            var pet = await context.Pets.SingleAsync(p => p.Id == 1);
-            pet.OwnerId = 2;
-            await context.SaveChangesAsync();
-        }
-        await using (var context = database.NewContext())
-        {
-            (await context.People.SingleAsync(p => p.Id == 1)).NumberOfCats.Should().Be(1);
-            (await context.People.SingleAsync(p => p.Id == 2)).NumberOfCats.Should().Be(1);
-        }
+
+        await database.Save(async context => (await context.Pets.SingleAsync(p => p.Id == 1)).OwnerId = 2);
+
+        (await database.ReadPerson(1)).NumberOfCats.Should().Be(1);
+        (await database.ReadPerson(2)).NumberOfCats.Should().Be(1);
     }
 
     [Theory]
@@ -146,18 +126,12 @@ public class AutoComputeAttributeTests
     public async Task ChangingOwnProperty_UpdatesComputedOnSave(ProxyMode mode)
     {
         await using var database = await CreateDatabase(mode);
-        await using (var context = database.NewContext())
-        {
-            var alice = await context.People.SingleAsync(p => p.Id == 1);
-            alice.Name = "Alexandra";
-            await context.SaveChangesAsync();
-        }
-        await using (var context = database.NewContext())
-        {
-            var alice = await context.People.SingleAsync(p => p.Id == 1);
-            alice.NameLength.Should().Be(9);
-            alice.Description.Should().Be("Alexandra:3");
-        }
+
+        await database.Save(async context => (await context.People.SingleAsync(p => p.Id == 1)).Name = "Alexandra");
+
+        var alice = await database.ReadPerson(1);
+        alice.NameLength.Should().Be(9);
+        alice.Description.Should().Be("Alexandra:3");
     }
 
     [Theory]
@@ -194,8 +168,8 @@ public class AutoComputeAttributeTests
             pet.IsCat = true;
             context.SaveChanges();
         }
-        await using (var context = database.NewContext())
-            (await context.People.SingleAsync(p => p.Id == 1)).NumberOfCats.Should().Be(3);
+
+        (await database.ReadPerson(1)).NumberOfCats.Should().Be(3);
     }
 
     [Theory]
@@ -213,8 +187,8 @@ public class AutoComputeAttributeTests
                 context.ChangeTracker.DetectChanges();
             await context.SaveChangesAsync();
         }
-        await using (var context = database.NewContext())
-            (await context.People.SingleAsync(p => p.Id == 1)).NumberOfCats.Should().Be(3);
+
+        (await database.ReadPerson(1)).NumberOfCats.Should().Be(3);
     }
 
     [Theory]
@@ -222,21 +196,20 @@ public class AutoComputeAttributeTests
     public async Task ReparentingThroughNavigation_UpdatesBothParents(ProxyMode mode)
     {
         await using var database = await CreateDatabase(mode);
-        await using (var context = database.NewContext())
+
+        await database.Save(async context =>
         {
             var alice = await context.People.Include(p => p.Pets).SingleAsync(p => p.Id == 1);
             var bob = await context.People.SingleAsync(p => p.Id == 2);
             var cat = alice.Pets.First(p => p.IsCat);
             alice.Pets.Remove(cat);
             bob.Pets.Add(cat);
-            await context.SaveChangesAsync();
-        }
-        await using (var context = database.NewContext())
-        {
-            (await context.People.SingleAsync(p => p.Id == 1)).NumberOfCats.Should().Be(1);
-            (await context.People.SingleAsync(p => p.Id == 2)).NumberOfCats.Should().Be(1);
-            (await context.People.SingleAsync(p => p.Id == 2)).Description.Should().Be("Bob:1");
-        }
+        });
+
+        (await database.ReadPerson(1)).NumberOfCats.Should().Be(1);
+        var storedBob = await database.ReadPerson(2);
+        storedBob.NumberOfCats.Should().Be(1);
+        storedBob.Description.Should().Be("Bob:1");
     }
 
     [Theory]

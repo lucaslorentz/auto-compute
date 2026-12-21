@@ -1,6 +1,5 @@
 using AwesomeAssertions;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -10,34 +9,17 @@ namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
 [Collection("AutoComputed design time")]
 public class AutoComputeAttributeModelTests
 {
-    private static DbContextOptions Options<TContext>(SqliteConnection? connection = null) where TContext : DbContext
-        => new DbContextOptionsBuilder<TContext>()
-            .UseSqlite(connection ?? new SqliteConnection("Data Source=:memory:"))
-            .UseAutoCompute(AcOptions.Configure)
-            .EnableServiceProviderCaching(false)
-            .Options;
-
-    private static DbContextOptions ProxyOptions<TContext>() where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(new SqliteConnection("Data Source=:memory:")).UseChangeTrackingProxies().UseAutoCompute(AcOptions.Configure)
-            .EnableServiceProviderCaching(false);
-        return builder.Options;
-    }
-
-    private static IModel BuildModel<TEntity>() where TEntity : class
-    {
-        using var context = new AcSingleEntityContext<TEntity>(Options<AcSingleEntityContext<TEntity>>());
-        return context.Model;
-    }
-
     [Fact]
     public async Task FluentApiTakesPrecedenceAndIgnoreIsRespected()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var context = new AcOverrideContext(Options<AcOverrideContext>(connection));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(
+            b =>
+            {
+                b.Entity<AcPet>();
+                b.Entity<AcPerson>().Ignore(p => p.Description);
+                b.Entity<AcPerson>().ComputedProperty(p => p.NumberOfCats, p => p.Name.Length + 100);
+            },
+            AcOptions.Configure);
         var person = new AcPerson { Id = 1, Name = "Alice" };
         context.Add(person);
         await context.SaveChangesAsync();
@@ -47,20 +29,20 @@ public class AutoComputeAttributeModelTests
     }
 
     [Fact]
-    public async Task NotMappedIsRespected()
-    {
-        using var context = new AcSingleEntityContext<AcNotMapped>(Options<AcSingleEntityContext<AcNotMapped>>());
-        context.Model.FindEntityType(typeof(AcNotMapped))!.FindProperty(nameof(AcNotMapped.Length)).Should().BeNull();
-        await Task.CompletedTask;
-    }
+    public void NotMappedIsRespected()
+        => TestDb.BuildModel(b => b.Entity<AcNotMapped>(), AcOptions.Configure)
+            .FindEntityType(typeof(AcNotMapped))!.FindProperty(nameof(AcNotMapped.Length)).Should().BeNull();
 
     [Fact]
     public async Task InheritedPropertyIsRegisteredOnce_AndAppliesToDerivedTypes()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var context = new AcInheritanceContext(Options<AcInheritanceContext>(connection));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(
+            b =>
+            {
+                b.Entity<AcBase>();
+                b.Entity<AcDerived>();
+            },
+            AcOptions.Configure);
         context.Add(new AcDerived { Value = 3 });
         context.Add(new AcBase { Value = 4 });
         await context.SaveChangesAsync();
@@ -73,37 +55,33 @@ public class AutoComputeAttributeModelTests
     [Fact]
     public async Task VirtualComputation_DispatchesToTheOverrideOfTheRuntimeType()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using (var context = new AcShapeContext(Options<AcShapeContext>(connection)))
-        {
-            await context.Database.EnsureCreatedAsync();
-            context.AddRange(new AcShape { Id = 1 }, new AcSquare { Id = 2, W = 4 }, new AcRound { Id = 3, R = 2 });
-            await context.SaveChangesAsync();
-        }
-        await using (var context = new AcShapeContext(Options<AcShapeContext>(connection)))
-        {
-            (await context.Set<AcShape>().OrderBy(s => s.Id).Select(s => s.AreaValue).ToArrayAsync())
-                .Should().Equal(6, 16, 12);
+        await using var context = await TestDb.CreateContext(
+            b =>
+            {
+                b.Entity<AcShape>();
+                b.Entity<AcSquare>();
+                b.Entity<AcRound>();
+            },
+            AcOptions.Configure);
+        context.AddRange(new AcShape { Id = 1 }, new AcSquare { Id = 2, W = 4 }, new AcRound { Id = 3, R = 2 });
+        await context.SaveChangesAsync();
+        (await ReadAreas()).Should().Equal(6, 16, 12);
 
-            // Dependencies that exist only on a subclass are tracked too.
-            (await context.Set<AcSquare>().SingleAsync()).W = 5;
-            (await context.Set<AcRound>().SingleAsync()).R = 3;
-            (await context.Set<AcShape>().SingleAsync(s => s.Id == 1)).H = 10;
-            await context.SaveChangesAsync();
-        }
-        await using (var context = new AcShapeContext(Options<AcShapeContext>(connection)))
-            (await context.Set<AcShape>().OrderBy(s => s.Id).Select(s => s.AreaValue).ToArrayAsync())
-                .Should().Equal(20, 25, 27);
+        // Dependencies that exist only on a subclass are tracked too.
+        context.ChangeTracker.Clear();
+        (await context.Set<AcSquare>().SingleAsync()).W = 5;
+        (await context.Set<AcRound>().SingleAsync()).R = 3;
+        (await context.Set<AcShape>().SingleAsync(s => s.Id == 1)).H = 10;
+        await context.SaveChangesAsync();
+        (await ReadAreas()).Should().Equal(20, 25, 27);
+
+        Task<int[]> ReadAreas() => context.Set<AcShape>().OrderBy(s => s.Id).Select(s => s.AreaValue).ToArrayAsync();
     }
 
     [Fact]
     public async Task OverloadedName_UsesTheParameterlessOverload()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var context = new AcSingleEntityContext<AcOverloaded>(Options<AcSingleEntityContext<AcOverloaded>>(connection));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(b => b.Entity<AcOverloaded>(), AcOptions.Configure);
         var entity = new AcOverloaded { Id = 1, Source = 21 };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -116,22 +94,22 @@ public class AutoComputeAttributeModelTests
 
     [Fact]
     public void WrongReturnType_ThrowsClearError()
-        => ((Action)(() => BuildModel<AcWrongReturnType>())).Should().Throw<Exception>()
-            .Which.ToString().Should().Contain("returns Int64 but the property is Int32");
+        => TestDb.GetModelError(b => b.Entity<AcWrongReturnType>(), AcOptions.Configure).ToString()
+            .Should().Contain("returns Int64 but the property is Int32");
 
     [Fact]
     public void MemberWithParameters_ThrowsClearError()
-        => ((Action)(() => BuildModel<AcHasParameters>())).Should().Throw<Exception>()
-            .Which.ToString().Should().Contain("has no parameterless overload");
+        => TestDb.GetModelError(b => b.Entity<AcHasParameters>(), AcOptions.Configure).ToString()
+            .Should().Contain("has no parameterless overload");
 
     [Fact]
     public void PropertyWithoutSetter_ThrowsClearError()
-        => ((Action)(() => BuildModel<AcNoSetter>())).Should().Throw<Exception>();
+        => TestDb.GetModelError(b => b.Entity<AcNoSetter>(), AcOptions.Configure);
 
     [Fact]
     public void SelfReferencingComputed_IsRejected()
-        => ((Action)(() => BuildModel<AcCyclic>())).Should().Throw<Exception>()
-            .Which.ToString().Should().Contain("computed expression");
+        => TestDb.GetModelError(b => b.Entity<AcCyclic>(), AcOptions.Configure).ToString()
+            .Should().Contain("computed expression");
 
     [Fact]
     public async Task ConsistencyCheckDetectsCorruptStorageAndFixRepairsIt()
@@ -155,7 +133,7 @@ public class AutoComputeAttributeModelTests
     }
 
     [Fact]
-    public async Task DesignTimeModelHasTheColumn_AndMigrationBackfillGetsAHash()
+    public void DesignTimeModelHasTheColumn_AndMigrationBackfillGetsAHash()
     {
         var optionsBuilder = new DbContextOptionsBuilder<AcContext>().UseSqlite("Data Source=:memory:")
             .EnableServiceProviderCaching(false);
@@ -177,11 +155,7 @@ public class AutoComputeAttributeModelTests
             EF.IsDesignTime = previous;
             Metadata.Internal.DesignTimeComputedStore.Factories = null;
         }
-        await Task.CompletedTask;
     }
-
-    // Change-tracking proxies only accept the two "Changing and Changed" strategies; of those, only
-    // the WithOriginalValues one keeps what computeds need.
 }
 
 [CollectionDefinition("AutoComputed design time", DisableParallelization = true)]
