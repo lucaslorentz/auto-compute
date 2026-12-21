@@ -78,7 +78,7 @@ dotnet add package LLL.AutoCompute.ExpressiveSharp
 ```
 
 ```csharp
-dbContextOptions.UseAutoCompute(c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()));
+dbContextOptions.UseAutoCompute(c => c.AddExpressiveSharp());
 ```
 
 ```csharp
@@ -89,7 +89,7 @@ public int NumberOfCats { get; protected set; }
 private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
 ```
 
-The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. Other converters (like Projectables) can be plugged in the same way with their own `IExpressionResolver`.
+The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. `AddExpressiveSharp()` also expands calls to `[Expressive]` members inside computed expressions declared with the fluent API, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`. Other converters (like Projectables) can be plugged in the same way with their own `IExpressionResolver`.
 
 ### ⚡ Incremental Updates
 **Optimize performance** by updating values without loading entire collections.  

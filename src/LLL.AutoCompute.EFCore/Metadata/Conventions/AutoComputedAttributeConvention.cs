@@ -82,10 +82,9 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
 
         if (expression is null)
             throw new InvalidOperationException(
-                $"{prefix}no expression resolver handles '{name}'. Register one with " +
-                "UseAutoCompute(c => c.AddExpressionResolver(...)) (for example ExpressiveSharpExpressionResolver " +
-                "from LLL.AutoCompute.ExpressiveSharp), " +
-                "or make the member a static Expression<Func<TEntity, TValue>>.");
+                $"{prefix}no expression resolver handles '{name}'. Inside UseAutoCompute, register one: " +
+                "AddExpressiveSharp() (package LLL.AutoCompute.ExpressiveSharp) for [Expressive] members, " +
+                "or AddExpressionResolver(...) for your own. Or make the member a static Expression<Func<TEntity, TValue>>.");
 
         if (expression.Parameters.Count != 1)
             throw new InvalidOperationException(
