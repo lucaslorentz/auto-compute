@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace LLL.AutoCompute.EFCore;
 
-public class ComputedOptionsBuilder
+public class ComputedOptionsBuilder : IAutoComputeBuilder
 {
     private readonly ComputedOptionsExtension _extension;
     private readonly DbContextOptionsBuilder _optionsBuilder;
@@ -26,9 +26,13 @@ public class ComputedOptionsBuilder
         return this;
     }
 
-    public ComputedOptionsBuilder ConfigureAnalyzer(Action<IServiceProvider, IModel, ComputedExpressionAnalyzer> configuration)
+    /// <summary>
+    /// Configures the analyzer that processes the computed expressions, for example adding expression modifiers.
+    /// The service provider is the one of the context.
+    /// </summary>
+    public ComputedOptionsBuilder ConfigureAnalyzer(Action<IServiceProvider, ComputedExpressionAnalyzer> configure)
     {
-        _extension.AnalyzerConfigurations.Add(configuration);
+        _extension.AnalyzerConfigurations.Add(configure);
         return this;
     }
 
@@ -36,12 +40,26 @@ public class ComputedOptionsBuilder
     /// Registers an <see cref="IExpressionResolver"/>, which turns the member a declaration points to into the
     /// expression that computes the property. Registering the same type twice has no effect.
     /// </summary>
-    public ComputedOptionsBuilder AddExpressionResolver(IExpressionResolver resolver)
+    public ComputedOptionsBuilder AddExpressionResolver<TResolver>() where TResolver : class, IExpressionResolver
     {
-        if (_extension.ExpressionResolvers.All(r => r.GetType() != resolver.GetType()))
-            _extension.ExpressionResolvers.Add(resolver);
+        if (!_extension.ResolverTypes.Contains(typeof(TResolver)))
+            _extension.ResolverTypes.Add(typeof(TResolver));
         return this;
     }
+
+    /// <summary>Registers, by type, a configuration of the analyzer. Registering the same type twice has no effect.</summary>
+    public ComputedOptionsBuilder ConfigureAnalyzer<TConfigure>() where TConfigure : class, IAnalyzerConfigurator
+    {
+        if (!_extension.AnalyzerConfiguratorTypes.Contains(typeof(TConfigure)))
+            _extension.AnalyzerConfiguratorTypes.Add(typeof(TConfigure));
+        return this;
+    }
+
+    IAutoComputeBuilder IAutoComputeBuilder.AddExpressionResolver<TResolver>() => AddExpressionResolver<TResolver>();
+
+    IAutoComputeBuilder IAutoComputeBuilder.ConfigureAnalyzer<TConfigure>() => ConfigureAnalyzer<TConfigure>();
+
+    IAutoComputeBuilder IAutoComputeBuilder.ConfigureAnalyzer(Action<IServiceProvider, ComputedExpressionAnalyzer> configure) => ConfigureAnalyzer(configure);
 
     public ComputedOptionsBuilder EnableUpdateComputedsOnSave(bool enable)
     {

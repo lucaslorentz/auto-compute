@@ -67,7 +67,7 @@ public class Person
 
 The property is a regular mapped column, updated during `SaveChanges()` like one declared with `ComputedProperty`, and reading it returns the stored value (see [Recompute on Access](#recompute-on-access-experimental) to recalculate it when it is accessed).
 
-- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given. A `static Expression<Func<TEntity, TValue>>` member needs nothing else; any other kind needs an expression resolver, registered with `UseAutoCompute(c => c.AddExpressionResolver(...))`.
+- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given. A `static Expression<Func<TEntity, TValue>>` member needs nothing else; any other kind needs an expression resolver, registered with `UseAutoCompute(c => c.AddExpressionResolver<...>())`.
 - If the fluent API also declares the property, the fluent API wins.
 - Mistakes (no such member, no resolver that handles it, wrong type) fail when the model is built, naming the property.
 
@@ -78,7 +78,7 @@ dotnet add package LLL.AutoCompute.ExpressiveSharp
 ```
 
 ```csharp
-dbContextOptions.UseAutoCompute(c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()));
+dbContextOptions.UseAutoCompute(c => c.AddExpressionResolver<ExpressiveSharpExpressionResolver>());
 ```
 
 ```csharp

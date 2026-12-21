@@ -11,14 +11,10 @@ public class AutoComputeStaticTests
     private static DbContextOptions Options<TContext>(
         SqliteConnection connection,
         bool serviceProviderCaching = false,
-        params IExpressionResolver[] resolvers) where TContext : DbContext
+        Action<ComputedOptionsBuilder>? configure = null) where TContext : DbContext
     {
         var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).UseAutoCompute(c =>
-        {
-            foreach (var resolver in resolvers)
-                c.AddExpressionResolver(resolver);
-        });
+        builder.UseSqlite(connection).UseAutoCompute(c => configure?.Invoke(c));
         if (!serviceProviderCaching)
             builder.EnableServiceProviderCaching(false);
         return builder.Options;
@@ -71,7 +67,7 @@ public class AutoComputeStaticTests
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         using var context = new AcSingleEntityContext<AcNotExpressive>(
-            Options<AcSingleEntityContext<AcNotExpressive>>(connection, resolvers: new FakeResolver()));
+            Options<AcSingleEntityContext<AcNotExpressive>>(connection, configure: c => c.AddExpressionResolver<FakeResolver>()));
         var build = () => context.Model;
         build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
     }
@@ -81,7 +77,7 @@ public class AutoComputeStaticTests
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         using var context = new AcSingleEntityContext<AcNotExpressive>(
-            Options<AcSingleEntityContext<AcNotExpressive>>(connection, resolvers: new OpaqueResolver()));
+            Options<AcSingleEntityContext<AcNotExpressive>>(connection, configure: c => c.AddExpressionResolver<OpaqueResolver>()));
         var build = () => context.Model;
         build.Should().Throw<Exception>().Which.ToString().Should().Contain("has no generated expression");
     }
@@ -91,7 +87,7 @@ public class AutoComputeStaticTests
     {
         await using var connection = await Open();
         await using var context = new AcSingleEntityContext<AcCustomResolved>(
-            Options<AcSingleEntityContext<AcCustomResolved>>(connection, resolvers: new FakeResolver()));
+            Options<AcSingleEntityContext<AcCustomResolved>>(connection, configure: c => c.AddExpressionResolver<FakeResolver>()));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcCustomResolved { Id = 1, Seed = 2 };
         context.Add(entity);
@@ -134,7 +130,7 @@ public class AutoComputeStaticTests
     {
         await using var connection = await Open();
         await using var context = new AcSingleEntityContext<AcResolverOwnsLookup>(
-            Options<AcSingleEntityContext<AcResolverOwnsLookup>>(connection, resolvers: new FakeResolver()));
+            Options<AcSingleEntityContext<AcResolverOwnsLookup>>(connection, configure: c => c.AddExpressionResolver<FakeResolver>()));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcResolverOwnsLookup { Id = 1, Seed = 2 };
         context.Add(entity);
@@ -164,7 +160,7 @@ public class AutoComputeStaticTests
         await using var connection = await Open();
         var builder = new DbContextOptionsBuilder<AcSingleEntityContext<AcModified>>();
         builder.UseSqlite(connection).EnableServiceProviderCaching(false).UseAutoCompute(c => c.ConfigureAnalyzer(
-            (_, _, analyzer) => analyzer.AddExpressionModifier(expression =>
+            (_, analyzer) => analyzer.AddExpressionModifier(expression =>
             {
                 var lambda = (System.Linq.Expressions.LambdaExpression)expression;
                 return System.Linq.Expressions.Expression.Lambda(

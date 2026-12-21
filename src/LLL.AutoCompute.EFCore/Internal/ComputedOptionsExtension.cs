@@ -15,13 +15,13 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
 
     public Func<IServiceProvider, IModel, IComputedExpressionAnalyzer>? AnalyzerFactory { get; set; }
 
-    public List<Action<IServiceProvider, IModel, ComputedExpressionAnalyzer>> AnalyzerConfigurations { get; } = [];
-
-    public IList<Func<LambdaExpression, LambdaExpression>> ExpressionModifiers { get; } = [];
+    public List<Action<IServiceProvider, ComputedExpressionAnalyzer>> AnalyzerConfigurations { get; } = [];
 
     public bool EnableBackfillInMigrations { get; set; }
 
-    public IList<IExpressionResolver> ExpressionResolvers { get; } = [];
+    public List<Type> ResolverTypes { get; } = [];
+
+    public List<Type> AnalyzerConfiguratorTypes { get; } = [];
 
     public void ApplyServices(IServiceCollection services)
     {
@@ -31,6 +31,12 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
                 ? AnalyzerFactory(s, model)
                 : DefaultAnalyzerFactory(s, model);
         }));
+
+        foreach (var resolverType in ResolverTypes)
+            services.AddSingleton(typeof(IExpressionResolver), resolverType);
+
+        foreach (var configuratorType in AnalyzerConfiguratorTypes)
+            services.AddSingleton(typeof(IAnalyzerConfigurator), configuratorType);
 
         services.AddSingleton<IConcurrentCreationCache, ConcurrentCreationMemoryCache>();
         services.AddScoped<IConventionSetPlugin, ComputedConventionSetPlugin>();
@@ -51,8 +57,11 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
             .AddObservedMemberAccessLocator(new EFCoreObservedMemberAccessLocator(model))
             .SetObservedEntityTypeResolver(new EFCoreObservedEntityTypeResolver(model));
 
+        foreach (var configure in service.GetServices<IAnalyzerConfigurator>())
+            configure.Configure(analyzer);
+
         foreach (var customize in AnalyzerConfigurations)
-            customize(service, model, analyzer);
+            customize(service, analyzer);
 
         return analyzer;
     }
@@ -66,25 +75,26 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
         {
         }
 
-        // EF Core caches its internal service provider by these. What ApplyServices registers depends on
-        // the backfill flag, and the convention set (hence the cached model) on the resolver types.
+        // EF Core caches its internal service provider by these. What ApplyServices registers depends on the backfill
+        // flag and on the registered types, and the convention set (hence the cached model) on the resolver types.
         private ComputedOptionsExtension Typed => (ComputedOptionsExtension)Extension;
 
         public override int GetServiceProviderHashCode()
         {
             var hash = new HashCode();
             hash.Add(Typed.EnableBackfillInMigrations);
-            foreach (var resolverType in ResolverTypes(Typed))
-                hash.Add(resolverType);
+            foreach (var type in Typed.ResolverTypes)
+                hash.Add(type);
+            hash.Add(0);
+            foreach (var type in Typed.AnalyzerConfiguratorTypes)
+                hash.Add(type);
             return hash.ToHashCode();
         }
 
         public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other)
             => other is ComputedOptionsExtensionInfo { Typed: var otherExtension }
                 && otherExtension.EnableBackfillInMigrations == Typed.EnableBackfillInMigrations
-                && ResolverTypes(otherExtension).SequenceEqual(ResolverTypes(Typed));
-
-        private static IEnumerable<Type> ResolverTypes(ComputedOptionsExtension extension)
-            => extension.ExpressionResolvers.Select(r => r.GetType());
+                && otherExtension.ResolverTypes.SequenceEqual(Typed.ResolverTypes)
+                && otherExtension.AnalyzerConfiguratorTypes.SequenceEqual(Typed.AnalyzerConfiguratorTypes);
     }
 }

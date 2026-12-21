@@ -12,13 +12,12 @@ public class AutoComputeExpressiveSharpTests
         SqliteConnection connection,
         bool serviceProviderCaching = false,
         bool backfill = false,
-        params IExpressionResolver[] resolvers) where TContext : DbContext
+        Action<ComputedOptionsBuilder>? configure = null) where TContext : DbContext
     {
         var builder = new DbContextOptionsBuilder<TContext>();
         builder.UseSqlite(connection).UseAutoCompute(c =>
         {
-            foreach (var resolver in resolvers)
-                c.AddExpressionResolver(resolver);
+            configure?.Invoke(c);
             if (backfill)
                 c.EnableBackfillInMigrations();
         });
@@ -39,7 +38,7 @@ public class AutoComputeExpressiveSharpTests
     {
         await using var connection = await Open();
         await using var context = new AcSingleEntityContext<AcNestedExpressive>(
-            Options<AcSingleEntityContext<AcNestedExpressive>>(connection, resolvers: new ExpressiveSharpExpressionResolver()));
+            Options<AcSingleEntityContext<AcNestedExpressive>>(connection, configure: c => c.AddExpressionResolver<ExpressiveSharpExpressionResolver>()));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcNestedExpressive { Id = 1, N = 1 };
         context.Add(entity);
@@ -58,7 +57,7 @@ public class AutoComputeExpressiveSharpTests
 
         // Same context type, service provider caching ON (the default): the first model must not leak to the second.
         using (var withResolver = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, resolvers: new ExpressiveSharpExpressionResolver())))
+            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, configure: c => c.AddExpressionResolver<ExpressiveSharpExpressionResolver>())))
             withResolver.Model.GetEntityTypes().Should().NotBeEmpty();
 
         using var withoutResolver = new AcSingleEntityContext<AcOverloaded>(

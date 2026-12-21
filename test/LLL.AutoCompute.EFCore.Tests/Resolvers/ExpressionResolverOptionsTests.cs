@@ -8,29 +8,37 @@ namespace LLL.AutoCompute.EFCore.Tests.Resolvers;
 
 public class ExpressionResolverOptionsTests
 {
-    private sealed class ResolverA : IExpressionResolver
+    public sealed class ResolverA : IExpressionResolver
     {
         public LambdaExpression? Resolve(ExpressionResolverContext context) => null;
     }
 
-    private sealed class ResolverB : IExpressionResolver
+    public sealed class ResolverB : IExpressionResolver
     {
         public LambdaExpression? Resolve(ExpressionResolverContext context) => null;
+    }
+
+    public sealed class ConfiguratorA : IAnalyzerConfigurator
+    {
+        public void Configure(ComputedExpressionAnalyzer analyzer)
+        {
+        }
+    }
+
+    public sealed class ConfiguratorB : IAnalyzerConfigurator
+    {
+        public void Configure(ComputedExpressionAnalyzer analyzer)
+        {
+        }
     }
 
     private sealed class EmptyContext(DbContextOptions options) : DbContext(options);
 
     // Service provider caching is on (the default): that is what makes sharing possible.
-    private static EmptyContext Create(bool backfill = false, params IExpressionResolver[] resolvers)
+    private static EmptyContext Create(Action<ComputedOptionsBuilder>? configure = null)
     {
         var builder = new DbContextOptionsBuilder<EmptyContext>();
-        builder.UseSqlite("Data Source=:memory:").UseAutoCompute(c =>
-        {
-            foreach (var resolver in resolvers)
-                c.AddExpressionResolver(resolver);
-            if (backfill)
-                c.EnableBackfillInMigrations();
-        });
+        builder.UseSqlite("Data Source=:memory:").UseAutoCompute(c => configure?.Invoke(c));
         return new EmptyContext(builder.Options);
     }
 
@@ -40,8 +48,8 @@ public class ExpressionResolverOptionsTests
     [Fact]
     public void SameResolverTypes_ShareTheInternalServiceProvider()
     {
-        using var first = Create(resolvers: new ResolverA());
-        using var second = Create(resolvers: new ResolverA());
+        using var first = Create(c => c.AddExpressionResolver<ResolverA>());
+        using var second = Create(c => c.AddExpressionResolver<ResolverA>());
 
         ProviderMarker(first).Should().BeSameAs(ProviderMarker(second));
     }
@@ -49,9 +57,9 @@ public class ExpressionResolverOptionsTests
     [Fact]
     public void DifferentResolverTypes_UseDifferentInternalServiceProviders()
     {
-        using var withA = Create(resolvers: new ResolverA());
-        using var withB = Create(resolvers: new ResolverB());
-        using var withBoth = Create(resolvers: [new ResolverA(), new ResolverB()]);
+        using var withA = Create(c => c.AddExpressionResolver<ResolverA>());
+        using var withB = Create(c => c.AddExpressionResolver<ResolverB>());
+        using var withBoth = Create(c => c.AddExpressionResolver<ResolverA>().AddExpressionResolver<ResolverB>());
         using var withNone = Create();
 
         new[] { ProviderMarker(withA), ProviderMarker(withB), ProviderMarker(withBoth), ProviderMarker(withNone) }
@@ -59,16 +67,46 @@ public class ExpressionResolverOptionsTests
     }
 
     [Fact]
-    public void RegisteringTheSameResolverTypeTwice_KeepsTheFirst()
+    public void SameAnalyzerConfiguratorTypes_ShareTheInternalServiceProvider()
+    {
+        using var first = Create(c => c.ConfigureAnalyzer<ConfiguratorA>());
+        using var second = Create(c => c.ConfigureAnalyzer<ConfiguratorA>());
+
+        ProviderMarker(first).Should().BeSameAs(ProviderMarker(second));
+    }
+
+    [Fact]
+    public void DifferentAnalyzerConfiguratorTypes_UseDifferentInternalServiceProviders()
+    {
+        using var withA = Create(c => c.ConfigureAnalyzer<ConfiguratorA>());
+        using var withB = Create(c => c.ConfigureAnalyzer<ConfiguratorB>());
+        using var withNone = Create();
+
+        new[] { ProviderMarker(withA), ProviderMarker(withB), ProviderMarker(withNone) }
+            .Distinct().Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void ResolverAndConfiguratorOfTheSameType_AreNotConfusedInTheKey()
+    {
+        using var asResolver = Create(c => c.AddExpressionResolver<ResolverA>());
+        using var asConfigurator = Create(c => c.ConfigureAnalyzer<ConfiguratorA>());
+
+        ProviderMarker(asResolver).Should().NotBeSameAs(ProviderMarker(asConfigurator));
+    }
+
+    [Fact]
+    public void RegisteringTheSameTypesTwice_IsIgnored()
     {
         var builder = new DbContextOptionsBuilder<EmptyContext>();
-        var first = new ResolverA();
         builder.UseSqlite("Data Source=:memory:")
-            .UseAutoCompute(c => c.AddExpressionResolver(first).AddExpressionResolver(new ResolverA()).AddExpressionResolver(new ResolverB()));
+            .UseAutoCompute(c => c
+                .AddExpressionResolver<ResolverA>().AddExpressionResolver<ResolverA>().AddExpressionResolver<ResolverB>()
+                .ConfigureAnalyzer<ConfiguratorA>().ConfigureAnalyzer<ConfiguratorA>());
 
-        var resolvers = builder.Options.FindExtension<ComputedOptionsExtension>()!.ExpressionResolvers;
+        var extension = builder.Options.FindExtension<ComputedOptionsExtension>()!;
 
-        resolvers.Should().HaveCount(2);
-        resolvers[0].Should().BeSameAs(first);
+        extension.ResolverTypes.Should().Equal(typeof(ResolverA), typeof(ResolverB));
+        extension.AnalyzerConfiguratorTypes.Should().Equal(typeof(ConfiguratorA));
     }
 }

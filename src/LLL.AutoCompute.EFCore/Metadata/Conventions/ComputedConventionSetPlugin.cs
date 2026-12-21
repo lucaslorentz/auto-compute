@@ -9,7 +9,8 @@ namespace LLL.AutoCompute.EFCore.Metadata.Conventions;
 
 public class ComputedConventionSetPlugin(
     Func<IModel, IComputedExpressionAnalyzer> analyzerFactory,
-    IDbContextOptions contextOptions
+    IDbContextOptions contextOptions,
+    IEnumerable<IExpressionResolver> resolvers
 ) : IConventionSetPlugin
 {
     public ConventionSet ModifyConventions(ConventionSet conventionSet)
@@ -17,12 +18,7 @@ public class ComputedConventionSetPlugin(
         var extension = contextOptions.FindExtension<ComputedOptionsExtension>();
         var enableBackfill = extension?.EnableBackfillInMigrations ?? false;
 
-        IExpressionResolver[] resolvers =
-        [
-            StaticMemberExpressionResolver.Instance,
-            .. extension?.ExpressionResolvers ?? [],
-        ];
-        conventionSet.Add(new AutoComputedAttributeConvention(resolvers));
+        conventionSet.Add(new AutoComputedAttributeConvention([StaticMemberExpressionResolver.Instance, .. resolvers]));
         conventionSet.Add(new DesignTimeComputedConvention(analyzerFactory, enableBackfill));
         conventionSet.Add(new ComputedRuntimeConvention(analyzerFactory));
 

@@ -133,5 +133,5 @@ public static class AcOptions
 {
     /// <summary>The usual setup of these tests: ExpressiveSharp resolves instance members.</summary>
     public static void Configure(ComputedOptionsBuilder options)
-        => options.AddExpressionResolver(new ExpressiveSharpExpressionResolver());
+        => options.AddExpressionResolver<ExpressiveSharpExpressionResolver>();
 }
