@@ -270,8 +270,6 @@ flowchart LR
     R --> P[Persist in the same SaveChanges]
 ```
 
-A more detailed diagram is [available here](https://excalidraw.com/#json=fZqhU0GKni812toTdr2vZ,qkLdmgG9sw7w_24fgY9VOw).
-
 ## Explorer UI
 
 A **web-based dashboard** for inspecting your Auto Compute setup at runtime: browse entity schemas, check consistency, fix stale data, and visualize how changes propagate.
