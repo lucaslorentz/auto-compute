@@ -82,9 +82,9 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
 
         if (expression is null)
             throw new InvalidOperationException(
-                $"{prefix}no expression resolver handles '{name}'. Inside UseAutoCompute, register one: " +
-                "AddExpressiveSharp() (package LLL.AutoCompute.ExpressiveSharp) for [Expressive] members, " +
-                "or AddExpressionResolver(...) for your own. Or make the member a static Expression<Func<TEntity, TValue>>.");
+                $"{prefix}no expression resolver handles '{name}'. Register the integration of the library that generates " +
+                "its expression inside UseAutoCompute, or your own with AddExpressionResolver(...). " +
+                "Or make the member a static Expression<Func<TEntity, TValue>>.");
 
         if (expression.Parameters.Count != 1)
             throw new InvalidOperationException(
@@ -100,9 +100,8 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
 
         if (context.FoundMember is not null && new ContainsMemberVisitor(context.FoundMember).Found(expression))
             throw new InvalidOperationException(
-                $"{prefix}'{name}' has no generated expression. The generator that should have produced it " +
-                "(for example [Expressive]) did not run for it: check the attribute and that the " +
-                "project defining the entity references the generator package.");
+                $"{prefix}'{name}' has no generated expression. The generator that should have produced it did not run " +
+                "for it: check its attribute and that the project defining the entity references the generator package.");
 
         return expression;
     }

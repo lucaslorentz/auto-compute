@@ -89,7 +89,27 @@ public int NumberOfCats { get; protected set; }
 private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
 ```
 
-The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. `AddExpressiveSharp()` also expands calls to `[Expressive]` members inside computed expressions declared with the fluent API, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`. Other converters (like Projectables) can be plugged in the same way with their own `IExpressionResolver`.
+The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. `AddExpressiveSharp()` also expands calls to `[Expressive]` members inside computed expressions declared with the fluent API, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`. Other converters can be plugged in the same way with their own `IExpressionResolver`.
+
+**With Projectables**, mark the member with `[Projectable]` instead, and use the `LLL.AutoCompute.Projectables` package:
+
+```
+dotnet add package LLL.AutoCompute.Projectables
+```
+
+```csharp
+dbContextOptions.UseAutoCompute(c => c.AddProjectables());
+```
+
+```csharp
+[AutoCompute(FromMember = nameof(CalculateNumberOfCats))]
+public int NumberOfCats { get; protected set; }
+
+[Projectable]
+public int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
+```
+
+It works like the ExpressiveSharp integration, including in fluent expressions, within what Projectables supports: its generated code lives in another class, so a `[Projectable]` member called from another one cannot be `private`, and a `virtual` member is expanded with the implementation of the declared type, not of an override.
 
 ### ⚡ Incremental Updates
 **Optimize performance** by updating values without loading entire collections.  
