@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 
 namespace LLL.AutoCompute.EFCore.Tests.Changes;
 
@@ -53,6 +54,16 @@ public class ManyToManyTests : PersonTests
         var personA = Context.PersonA;
         await Load(personA, nameof(Person.FriendsInverse));
         personA.FriendsInverse.RemoveAt(0);
+
+        (await GetChanges(_friendsCount, c => c.ValueChange())).ShouldBe((Context.PersonB, new(1, 0)));
+    }
+
+    [Fact]
+    public async Task TestJoinEntryRemovedDirectly()
+    {
+        await UseNewContext(useLazyLoadingProxies: false);
+        // Only the join entity is loaded, not the people it connects
+        Context.Remove(await Context.Set<FriendsJoin>().SingleAsync());
 
         (await GetChanges(_friendsCount, c => c.ValueChange())).ShouldBe((Context.PersonB, new(1, 0)));
     }
