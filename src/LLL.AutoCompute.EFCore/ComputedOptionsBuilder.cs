@@ -1,10 +1,9 @@
 ﻿using LLL.AutoCompute.EFCore.Internal;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace LLL.AutoCompute.EFCore;
 
-public class ComputedOptionsBuilder
+public class ComputedOptionsBuilder : IAutoComputeBuilder
 {
     private readonly ComputedOptionsExtension _extension;
     private readonly DbContextOptionsBuilder _optionsBuilder;
@@ -20,22 +19,17 @@ public class ComputedOptionsBuilder
         _optionsBuilder = optionsBuilder;
     }
 
-    public ComputedOptionsBuilder AnalyzerFactory(Func<IServiceProvider, IModel, ComputedExpressionAnalyzer>? factory)
+    /// <inheritdoc cref="IAutoComputeBuilder.ConfigureAnalyzer"/>
+    /// <remarks>
+    /// The model is cached per context type, so contexts of the same type must configure the analyzer the same way.
+    /// </remarks>
+    public ComputedOptionsBuilder ConfigureAnalyzer(Action<IServiceProvider, ComputedExpressionAnalyzer> configure)
     {
-        _extension.AnalyzerFactory = factory;
+        _extension.AnalyzerConfigurations.Add(configure);
         return this;
     }
 
-    public ComputedOptionsBuilder ConfigureAnalyzer(Action<IServiceProvider, IModel, ComputedExpressionAnalyzer> configuration)
-    {
-        _extension.AnalyzerConfigurations.Add(configuration);
-        return this;
-    }
-
-    /// <summary>
-    /// Registers an <see cref="IExpressionResolver"/>, which turns the member a declaration points to into the
-    /// expression that computes the property. Registering the same type twice has no effect.
-    /// </summary>
+    /// <inheritdoc cref="IAutoComputeBuilder.AddExpressionResolver"/>
     public ComputedOptionsBuilder AddExpressionResolver(IExpressionResolver resolver)
     {
         if (_extension.ExpressionResolvers.All(r => r.GetType() != resolver.GetType()))
@@ -60,6 +54,12 @@ public class ComputedOptionsBuilder
         _enableMigrationBackfill = enable;
         return this;
     }
+
+    IAutoComputeBuilder IAutoComputeBuilder.AddExpressionResolver(IExpressionResolver resolver)
+        => AddExpressionResolver(resolver);
+
+    IAutoComputeBuilder IAutoComputeBuilder.ConfigureAnalyzer(Action<IServiceProvider, ComputedExpressionAnalyzer> configure)
+        => ConfigureAnalyzer(configure);
 
     internal ComputedOptionsExtension Build()
     {

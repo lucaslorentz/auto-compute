@@ -164,7 +164,7 @@ public class AutoComputeStaticTests
         await using var connection = await Open();
         var builder = new DbContextOptionsBuilder<AcSingleEntityContext<AcModified>>();
         builder.UseSqlite(connection).EnableServiceProviderCaching(false).UseAutoCompute(c => c.ConfigureAnalyzer(
-            (_, _, analyzer) => analyzer.AddExpressionModifier(expression =>
+            (_, analyzer) => analyzer.AddExpressionModifier(expression =>
             {
                 var lambda = (System.Linq.Expressions.LambdaExpression)expression;
                 return System.Linq.Expressions.Expression.Lambda(
