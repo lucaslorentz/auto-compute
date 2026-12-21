@@ -1,12 +1,13 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using ExpressiveSharp;
+using ExpressiveSharp.Services;
 
 namespace LLL.AutoCompute.ExpressiveSharp;
 
 /// <summary>
-/// Resolves members marked with <c>[Expressive]</c> (ExpressiveSharp), by building <c>e =&gt; e.Member</c> and letting
-/// ExpressiveSharp inline the expression it generated. Register it with
+/// Resolves members marked with <c>[Expressive]</c> (ExpressiveSharp) to the expression ExpressiveSharp generated for
+/// them, by expanding <c>e =&gt; e.Member</c>. Register it with
 /// <c>UseAutoCompute(c =&gt; c.AddExpressiveSharp())</c>, which also expands <c>[Expressive]</c> members in fluent expressions.
 /// </summary>
 public sealed class ExpressiveSharpExpressionResolver : IExpressionResolver
@@ -17,27 +18,32 @@ public sealed class ExpressiveSharpExpressionResolver : IExpressionResolver
         if (member is null)
             return null;
 
-        var entityType = context.EntityType;
-
         // Not ours: the next resolver can try
-        if (!member.IsDefined(typeof(ExpressiveAttribute), inherit: true))
+        var attribute = member.GetCustomAttribute<ExpressiveAttribute>(inherit: true);
+        if (attribute is null)
             return null;
 
-        var parameter = Expression.Parameter(entityType, "e");
+        if (member is not (MethodInfo { IsStatic: false } or PropertyInfo { GetMethod.IsStatic: false }))
+            return null;
 
-        Expression access;
-        switch (member)
+        try
         {
-            case MethodInfo { IsStatic: false } method:
-                access = Expression.Call(parameter, method);
-                break;
-            case PropertyInfo { GetMethod.IsStatic: false } property:
-                access = Expression.Property(parameter, property);
-                break;
-            default:
-                return null;
+            // Fails when the generator did not produce the member's expression
+            new ExpressiveResolver().FindGeneratedExpression(member, attribute);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidOperationException(
+                $"'{member.Name}' is marked [Expressive] but ExpressiveSharp has no generated expression for it. " +
+                "Check that the project defining it references the ExpressiveSharp package, whose generator produces it.", e);
         }
 
+        // Expanding the call, rather than taking the generated body above, dispatches a virtual member to the override of
+        // the runtime type and expands calls to other [Expressive] members.
+        var parameter = Expression.Parameter(context.EntityType, "e");
+        Expression access = member is MethodInfo method
+            ? Expression.Call(parameter, method)
+            : Expression.Property(parameter, (PropertyInfo)member);
         return (LambdaExpression)Expression.Lambda(access, parameter).ExpandExpressives();
     }
 }
