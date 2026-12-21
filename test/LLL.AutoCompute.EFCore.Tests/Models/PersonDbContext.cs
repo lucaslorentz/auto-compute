@@ -159,6 +159,21 @@ public class PersonDbContext(
             p => p.Colleagues.Count,
             c => parameters.UseIncrementalComputation ? c.NumberIncremental() : c.CurrentValue());
 
+        personBuilder.ComputedProperty(
+            p => p.FriendsCount,
+            p => p.Friends.Count,
+            c => parameters.UseIncrementalComputation ? c.NumberIncremental() : c.CurrentValue());
+
+        personBuilder.ComputedProperty(
+            p => p.RelativesCount,
+            p => p.Relatives.Count,
+            c => parameters.UseIncrementalComputation ? c.NumberIncremental() : c.CurrentValue());
+
+        personBuilder.ComputedProperty(
+            p => p.DistinctFriendRelativesCount,
+            p => p.Friends.Concat(p.Relatives).Distinct().Count(),
+            c => parameters.UseIncrementalComputation ? c.NumberIncremental() : c.CurrentValue());
+
         personBuilder.ComputedProperty(p => p.Description, p => p.FullName + " (" + p.NumberOfPets + " pets)");
 
         var petBuilder = modelBuilder.Entity<Pet>();
