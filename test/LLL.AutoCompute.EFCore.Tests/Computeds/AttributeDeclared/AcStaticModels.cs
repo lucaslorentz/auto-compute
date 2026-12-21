@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
@@ -31,38 +30,54 @@ public class AcModified
     private static readonly Expression<Func<AcModified, int>> Plain = e => e.N;
 }
 
-public class AcCustomResolved
+public class AcCustomExpanded
 {
     public int Id { get; set; }
     public int Seed { get; set; }
 
-    [AutoCompute(FromMember = "Magic")] public int V { get; protected set; }
-    private int Magic() => 0;   // never evaluated: the custom resolver supplies the expression
+    [AutoCompute(FromMember = nameof(Magic))] public int V { get; protected set; }
+    private int Magic() => 0;   // never evaluated: an expression modifier replaces the call
 }
 
-/// <summary>A resolver written from scratch, as an in-house generator integration would be.</summary>
-public sealed class FakeResolver : IExpressionResolver
+/// <summary>An expression modifier written from scratch, as an in-house generator integration would be.</summary>
+public static class MagicExpander
 {
-    public LambdaExpression? Resolve(ExpressionResolverContext context)
-    {
-        // Does not even look the member up: the name alone tells it what to do.
-        if (context.FromMember != "Magic")
-            return null;
+    public static Expression Expand(Expression expression) => new Visitor().Visit(expression);
 
+    private sealed class Visitor : ExpressionVisitor
+    {
         // The computation must read something the lib can observe: Seed + 40.
-        var e = Expression.Parameter(context.EntityType, "e");
-        return Expression.Lambda(Expression.Add(Expression.Property(e, "Seed"), Expression.Constant(40)), e);
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Method.Name == "Magic"
+                ? Expression.Add(Expression.Property(node.Object!, nameof(AcCustomExpanded.Seed)), Expression.Constant(40))
+                : base.VisitMethodCall(node);
     }
 }
 
-/// <summary>A resolver that hands back the opaque call as is, as if nothing had generated the expression.</summary>
-public sealed class OpaqueResolver : IExpressionResolver
+public class AcStaticNotExpression
 {
-    public LambdaExpression? Resolve(ExpressionResolverContext context)
-    {
-        var e = Expression.Parameter(context.EntityType, "e");
-        return Expression.Lambda(Expression.Call(e, (MethodInfo)context.FindMember()), e);
-    }
+    public int Id { get; set; }
+    [AutoCompute(FromMember = nameof(Calc))] public int Value { get; protected set; }
+    private static int Calc => 7;
+}
+
+public class AcStaticNull
+{
+    public int Id { get; set; }
+    [AutoCompute(FromMember = nameof(Calc))] public int Value { get; protected set; }
+    private static readonly Expression<Func<AcStaticNull, int>>? Calc = null;
+}
+
+public class AcOtherTypeInstance
+{
+    public int Id { get; set; }
+    [AutoCompute(FromMember = nameof(AcOtherTypeInstanceCalcs.Calc), FromType = typeof(AcOtherTypeInstanceCalcs))]
+    public int Value { get; protected set; }
+}
+
+public class AcOtherTypeInstanceCalcs
+{
+    public int Calc() => 1;
 }
 
 public class AcMissingMember
@@ -119,15 +134,6 @@ public class AcOtherTypeMissing
 
     [AutoCompute(FromMember = "Missing", FromType = typeof(AcOtherTypeCalcs))]
     public int V { get; protected set; }
-}
-
-/// <summary>The member name is only a key: no member exists, the resolver decides what it means.</summary>
-public class AcResolverOwnsLookup
-{
-    public int Id { get; set; }
-    public int Seed { get; set; }
-
-    [AutoCompute(FromMember = "Magic")] public int V { get; protected set; }
 }
 
 /// <summary>Declared with the attribute and with the fluent API: the fluent one wins.</summary>

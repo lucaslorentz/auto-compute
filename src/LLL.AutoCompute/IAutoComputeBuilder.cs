@@ -12,12 +12,6 @@ namespace LLL.AutoCompute;
 public interface IAutoComputeBuilder
 {
     /// <summary>
-    /// Registers an <see cref="IExpressionResolver"/>, which turns the member a declaration points to into the
-    /// expression that computes the property. Registering the same type twice has no effect.
-    /// </summary>
-    IAutoComputeBuilder AddExpressionResolver(IExpressionResolver resolver);
-
-    /// <summary>
     /// Configures the analyzer that processes the computed expressions, for example adding expression modifiers.
     /// Runs when the model is built, with the services of the context.
     /// </summary>

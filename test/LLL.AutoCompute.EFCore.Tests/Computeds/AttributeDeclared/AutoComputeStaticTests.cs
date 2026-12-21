@@ -5,20 +5,16 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
 
-/// <summary>[AutoCompute] with static expressions and hand-written resolvers: no generator package involved.</summary>
+/// <summary>[AutoCompute] with static expressions and hand-written expression modifiers: no generator package involved.</summary>
 public class AutoComputeStaticTests
 {
     private static DbContextOptions Options<TContext>(
         SqliteConnection connection,
         bool serviceProviderCaching = false,
-        params IExpressionResolver[] resolvers) where TContext : DbContext
+        Action<ComputedOptionsBuilder>? configure = null) where TContext : DbContext
     {
         var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).UseAutoCompute(c =>
-        {
-            foreach (var resolver in resolvers)
-                c.AddExpressionResolver(resolver);
-        });
+        builder.UseSqlite(connection).UseAutoCompute(c => configure?.Invoke(c));
         if (!serviceProviderCaching)
             builder.EnableServiceProviderCaching(false);
         return builder.Options;
@@ -39,7 +35,7 @@ public class AutoComputeStaticTests
     }
 
     [Fact]
-    public async Task StaticFieldPropertyAndMethod_NeedNoResolver()
+    public async Task StaticFieldPropertyAndMethod_NeedNoIntegration()
     {
         await using var connection = await Open();
         await using var context = new AcSingleEntityContext<AcStaticFlavours>(Options<AcSingleEntityContext<AcStaticFlavours>>(connection));
@@ -56,44 +52,26 @@ public class AutoComputeStaticTests
     }
 
     [Fact]
-    public void InstanceMemberWithoutAResolver_FailsWithGuidance()
+    public void InstanceMemberThatNothingExpands_FailsWithGuidance()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         using var context = new AcSingleEntityContext<AcNotExpressive>(Options<AcSingleEntityContext<AcNotExpressive>>(connection));
         var build = () => context.Model;
         build.Should().Throw<Exception>().Which.ToString()
-            .Should().Contain("no expression resolver handles")
-            .And.Contain("AddExpressionResolver");
+            .Should().Contain("nothing expanded 'Calc'")
+            .And.Contain("AddExpressiveSharp()")
+            .And.Contain("ConfigureAnalyzer");
     }
 
     [Fact]
-    public void ResolverThatDeclinesEverything_FailsWithGuidance()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        using var context = new AcSingleEntityContext<AcNotExpressive>(
-            Options<AcSingleEntityContext<AcNotExpressive>>(connection, resolvers: new FakeResolver()));
-        var build = () => context.Model;
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
-    }
-
-    [Fact]
-    public void ResolverReturningTheOpaqueCall_FailsSayingNothingGeneratedTheExpression()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        using var context = new AcSingleEntityContext<AcNotExpressive>(
-            Options<AcSingleEntityContext<AcNotExpressive>>(connection, resolvers: new OpaqueResolver()));
-        var build = () => context.Model;
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("has no generated expression");
-    }
-
-    [Fact]
-    public async Task CustomResolver_SuppliesTheExpression()
+    public async Task ExpressionModifier_CanExpandTheInstanceMember()
     {
         await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcCustomResolved>(
-            Options<AcSingleEntityContext<AcCustomResolved>>(connection, resolvers: new FakeResolver()));
+        await using var context = new AcSingleEntityContext<AcCustomExpanded>(
+            Options<AcSingleEntityContext<AcCustomExpanded>>(connection, configure: c => c.ConfigureAnalyzer(
+                (_, analyzer) => analyzer.AddExpressionModifier(MagicExpander.Expand))));
         await context.Database.EnsureCreatedAsync();
-        var entity = new AcCustomResolved { Id = 1, Seed = 2 };
+        var entity = new AcCustomExpanded { Id = 1, Seed = 2 };
         context.Add(entity);
         await context.SaveChangesAsync();
         entity.V.Should().Be(42);
@@ -127,19 +105,6 @@ public class AutoComputeStaticTests
 
         build.Should().Throw<Exception>().Which.ToString()
             .Should().Contain("no method, property or field named 'Missing' was found on 'AcOtherTypeCalcs'");
-    }
-
-    [Fact]
-    public async Task ResolverCanInterpretTheNameWithoutAnyMember()
-    {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcResolverOwnsLookup>(
-            Options<AcSingleEntityContext<AcResolverOwnsLookup>>(connection, resolvers: new FakeResolver()));
-        await context.Database.EnsureCreatedAsync();
-        var entity = new AcResolverOwnsLookup { Id = 1, Seed = 2 };
-        context.Add(entity);
-        await context.SaveChangesAsync();
-        entity.V.Should().Be(42);
     }
 
     [Fact]
@@ -192,4 +157,19 @@ public class AutoComputeStaticTests
     public void StaticMemberOfWrongType_ThrowsClearError()
         => ((Action)(() => BuildModel<AcWrongStaticType>())).Should().Throw<Exception>()
             .Which.ToString().Should().Contain("returns Int64 but the property is Int32");
+
+    [Fact]
+    public void StaticMemberThatIsNotAnExpression_ThrowsClearError()
+        => ((Action)(() => BuildModel<AcStaticNotExpression>())).Should().Throw<Exception>()
+            .Which.ToString().Should().Contain("must be an Expression<Func<AcStaticNotExpression, ...>>, but it is Int32");
+
+    [Fact]
+    public void StaticMemberReturningNull_ThrowsClearError()
+        => ((Action)(() => BuildModel<AcStaticNull>())).Should().Throw<Exception>()
+            .Which.ToString().Should().Contain("returned null");
+
+    [Fact]
+    public void InstanceMemberOfAnotherType_ThrowsClearError()
+        => ((Action)(() => BuildModel<AcOtherTypeInstance>())).Should().Throw<Exception>()
+            .Which.ToString().Should().Contain("is an instance member of 'AcOtherTypeInstanceCalcs', not of the entity");
 }

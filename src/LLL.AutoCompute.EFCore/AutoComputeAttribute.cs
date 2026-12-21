@@ -5,9 +5,10 @@ namespace LLL.AutoCompute.EFCore;
 /// <c>ComputedProperty(...)</c> does, and reading it returns the stored value.
 /// </summary>
 /// <remarks>
-/// A registered <see cref="IExpressionResolver"/> turns <see cref="FromMember"/> into the expression. Without any
-/// registered, a <c>static</c> field, property or method of type <c>Expression&lt;Func&lt;TEntity, TProperty&gt;&gt;</c>
-/// works. The fluent API wins when it also declares the property.
+/// <see cref="FromMember"/> is either a <c>static</c> field, property or method of type
+/// <c>Expression&lt;Func&lt;TEntity, TProperty&gt;&gt;</c>, used as is, or an instance member of the entity, which is
+/// called (<c>e =&gt; e.Member</c>) and must be expanded by an expression modifier of the analyzer, like the one
+/// <c>AddExpressiveSharp()</c> adds for <c>[Expressive]</c> members. The fluent API wins when it also declares the property.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
 public sealed class AutoComputeAttribute : Attribute

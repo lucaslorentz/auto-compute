@@ -29,14 +29,6 @@ public class ComputedOptionsBuilder : IAutoComputeBuilder
         return this;
     }
 
-    /// <inheritdoc cref="IAutoComputeBuilder.AddExpressionResolver"/>
-    public ComputedOptionsBuilder AddExpressionResolver(IExpressionResolver resolver)
-    {
-        if (_extension.ExpressionResolvers.All(r => r.GetType() != resolver.GetType()))
-            _extension.ExpressionResolvers.Add(resolver);
-        return this;
-    }
-
     public ComputedOptionsBuilder EnableUpdateComputedsOnSave(bool enable)
     {
         _enableUpdateComputedsOnSave = enable;
@@ -54,9 +46,6 @@ public class ComputedOptionsBuilder : IAutoComputeBuilder
         _enableMigrationBackfill = enable;
         return this;
     }
-
-    IAutoComputeBuilder IAutoComputeBuilder.AddExpressionResolver(IExpressionResolver resolver)
-        => AddExpressionResolver(resolver);
 
     IAutoComputeBuilder IAutoComputeBuilder.ConfigureAnalyzer(Action<IServiceProvider, ComputedExpressionAnalyzer> configure)
         => ConfigureAnalyzer(configure);

@@ -1,7 +1,6 @@
 using AwesomeAssertions;
 using ExpressiveSharp;
 using LLL.AutoCompute.EFCore.Internal;
-using LLL.AutoCompute.ExpressiveSharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -48,11 +47,11 @@ public class AutoComputeExpressiveSharpTests
     }
 
     [Fact]
-    public async Task ExpressiveResolver_ExpandsNestedMembersRecursively()
+    public async Task AddExpressiveSharp_ExpandsNestedMembersRecursively()
     {
         await using var connection = await Open();
         await using var context = new AcSingleEntityContext<AcNestedExpressive>(
-            Options<AcSingleEntityContext<AcNestedExpressive>>(connection, configure: c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver())));
+            Options<AcSingleEntityContext<AcNestedExpressive>>(connection, expressiveSharp: true));
         await context.Database.EnsureCreatedAsync();
         var entity = new AcNestedExpressive { Id = 1, N = 1 };
         context.Add(entity);
@@ -71,7 +70,6 @@ public class AutoComputeExpressiveSharpTests
         builder.UseSqlite("Data Source=:memory:").UseAutoCompute(c => c.AddExpressiveSharp().EnableBackfillInMigrations());
 
         var extension = builder.Options.FindExtension<ComputedOptionsExtension>()!;
-        extension.ExpressionResolvers.Should().ContainSingle().Which.Should().BeOfType<ExpressiveSharpExpressionResolver>();
         extension.AnalyzerConfigurations.Should().ContainSingle();
         extension.EnableBackfillInMigrations.Should().BeTrue();
     }
@@ -125,34 +123,14 @@ public class AutoComputeExpressiveSharpTests
     }
 
     [Fact]
-    public async Task ContextsWithAndWithoutAddExpressiveSharp_DoNotShareTheServiceProviderOrTheModel()
+    public async Task WithoutAddExpressiveSharp_AnAttributePointingToAnExpressiveMemberFailsWithGuidance()
     {
         await using var connection = await Open();
+        await using var context = new AcSingleEntityContext<AcOverloaded>(Options<AcSingleEntityContext<AcOverloaded>>(connection));
 
-        using (var with = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, expressiveSharp: true)))
-            with.Model.GetEntityTypes().Should().NotBeEmpty();
+        var build = () => context.Model;
 
-        using var without = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true));
-        var build = () => without.Model;
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
+        build.Should().Throw<Exception>().Which.ToString()
+            .Should().Contain("nothing expanded 'Calc'").And.Contain("AddExpressiveSharp()");
     }
-
-    [Fact]
-    public async Task ContextsWithDifferentResolvers_DoNotShareTheServiceProviderOrTheModel()
-    {
-        await using var connection = await Open();
-
-        // Same context type, service provider caching ON (the default): the first model must not leak to the second.
-        using (var withResolver = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true, configure: c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()))))
-            withResolver.Model.GetEntityTypes().Should().NotBeEmpty();
-
-        using var withoutResolver = new AcSingleEntityContext<AcOverloaded>(
-            Options<AcSingleEntityContext<AcOverloaded>>(connection, serviceProviderCaching: true));
-        var build = () => withoutResolver.Model;
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
-    }
-
 }

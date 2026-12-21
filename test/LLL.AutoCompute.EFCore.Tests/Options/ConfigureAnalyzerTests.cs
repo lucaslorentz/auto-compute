@@ -18,16 +18,10 @@ public class ConfigureAnalyzerTests
 
     private sealed class ContextD(DbContextOptions<ContextD> options) : DbContext(options);
 
-    private sealed class NullResolver : IExpressionResolver
-    {
-        public System.Linq.Expressions.LambdaExpression? Resolve(ExpressionResolverContext context) => null;
-    }
-
     // How an integration package extends the configuration: through the core interface, keeping the builder type.
     private static TBuilder AddIntegration<TBuilder>(TBuilder builder, Action onConfigure)
         where TBuilder : IAutoComputeBuilder
     {
-        builder.AddExpressionResolver(new NullResolver());
         builder.ConfigureAnalyzer((_, _) => onConfigure());
         return builder;
     }
@@ -81,7 +75,7 @@ public class ConfigureAnalyzerTests
 
         configured.Should().BeTrue();
         var extension = builder.Options.FindExtension<ComputedOptionsExtension>()!;
-        extension.ExpressionResolvers.Should().ContainSingle().Which.Should().BeOfType<NullResolver>();
+        extension.AnalyzerConfigurations.Should().ContainSingle();
         extension.EnableBackfillInMigrations.Should().BeTrue();
     }
 }

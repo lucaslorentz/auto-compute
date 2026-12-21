@@ -67,9 +67,9 @@ public class Person
 
 The property is a regular mapped column, updated during `SaveChanges()` like one declared with `ComputedProperty`, and reading it returns the stored value (see [Recompute on Access](#recompute-on-access-experimental) to recalculate it when it is accessed).
 
-- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given. A `static Expression<Func<TEntity, TValue>>` member needs nothing else; any other kind needs an expression resolver, registered with `UseAutoCompute(c => c.AddExpressionResolver(...))`.
+- `FromMember` names a field, property or parameterless method of the entity, or of `FromType` when given. A `static Expression<Func<TEntity, TValue>>` member is used as is. An instance member of the entity is called (`e => e.CalculateX()`), like in a fluent expression, so it must be expanded into an expression: `AddExpressiveSharp()` does it for `[Expressive]` members.
 - If the fluent API also declares the property, the fluent API wins.
-- Mistakes (no such member, no resolver that handles it, wrong type) fail when the model is built, naming the property.
+- Mistakes (no such member, a member nothing expanded, wrong type) fail when the model is built, naming the property.
 
 **With ExpressiveSharp**, write the computation as a regular method or property marked with `[Expressive]` and let ExpressiveSharp convert it to an expression. The `LLL.AutoCompute.ExpressiveSharp` package connects it to Auto Compute:
 
@@ -89,7 +89,7 @@ public int NumberOfCats { get; protected set; }
 private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
 ```
 
-The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. `AddExpressiveSharp()` also expands calls to `[Expressive]` members inside computed expressions declared with the fluent API, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`. Other converters (like Projectables) can be plugged in the same way with their own `IExpressionResolver`.
+The member can be an instance method or property of any visibility. ExpressiveSharp generates its expression at compile time, so it supports the C# features its generator does. The same expansion applies to fluent expressions, like `ComputedProperty(e => e.Total, e => e.CalculateTotal())`. Other converters (like Projectables) can be plugged in the same way, with an expression modifier added in `UseAutoCompute(c => c.ConfigureAnalyzer(...))`.
 
 ### ⚡ Incremental Updates
 **Optimize performance** by updating values without loading entire collections.  

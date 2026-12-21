@@ -159,7 +159,7 @@ public class AutoComputeAttributeModelTests
     {
         var optionsBuilder = new DbContextOptionsBuilder<AcContext>().UseSqlite("Data Source=:memory:")
             .EnableServiceProviderCaching(false);
-        optionsBuilder.UseAutoCompute(c => c.AddExpressionResolver(new LLL.AutoCompute.ExpressiveSharp.ExpressiveSharpExpressionResolver()).EnableBackfillInMigrations());
+        optionsBuilder.UseAutoCompute(c => c.AddExpressiveSharp().EnableBackfillInMigrations());
         using var context = new AcContext(optionsBuilder.Options, ProxyMode.None);
         var previous = EF.IsDesignTime;
         try

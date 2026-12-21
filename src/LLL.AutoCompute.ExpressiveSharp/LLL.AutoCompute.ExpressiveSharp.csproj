@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Description>ExpressiveSharp integration for LLL.AutoCompute: lets [AutoCompute] point to an [Expressive] member</Description>
+    <Description>ExpressiveSharp integration for LLL.AutoCompute: expands [Expressive] members in computed expressions, including the ones [AutoCompute] points to</Description>
   </PropertyGroup>
 
   <ItemGroup>

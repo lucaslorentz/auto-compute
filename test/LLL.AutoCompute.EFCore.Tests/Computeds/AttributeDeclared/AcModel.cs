@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using ExpressiveSharp;
-using LLL.AutoCompute.ExpressiveSharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -133,5 +132,5 @@ public static class AcOptions
 {
     /// <summary>The usual setup of these tests: ExpressiveSharp resolves instance members.</summary>
     public static void Configure(ComputedOptionsBuilder options)
-        => options.AddExpressionResolver(new ExpressiveSharpExpressionResolver());
+        => options.AddExpressiveSharp();
 }
