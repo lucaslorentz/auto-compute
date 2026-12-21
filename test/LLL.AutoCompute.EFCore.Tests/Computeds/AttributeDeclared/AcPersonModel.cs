@@ -83,8 +83,7 @@ public sealed class AcDatabase : IAsyncDisposable
 
     public static async Task<AcDatabase> Create(ProxyMode mode, Action<AcContext>? seed = null)
     {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
+        var connection = await TestDb.Open();
         var database = new AcDatabase(connection, mode);
         await using (var context = database.NewContext())
         {
@@ -118,6 +117,21 @@ public sealed class AcDatabase : IAsyncDisposable
     /// <summary>Creates an entity the way the current mode requires (proxy when change tracking needs one).</summary>
     public T New<T>(AcContext context) where T : class, new()
         => Mode == ProxyMode.ChangeTracking ? context.CreateProxy<T>() : new T();
+
+    /// <summary>Changes the database in a context of its own.</summary>
+    public async Task Save(Func<AcContext, Task> change)
+    {
+        await using var context = NewContext();
+        await change(context);
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>The person as stored, read in a context of its own.</summary>
+    public async Task<AcPerson> ReadPerson(int id)
+    {
+        await using var context = NewContext();
+        return await context.People.AsNoTracking().SingleAsync(p => p.Id == id);
+    }
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 }

@@ -5,13 +5,11 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace LLL.AutoCompute.EFCore.Proxies.Tests;
 
-public class InterceptedAccessorsTests : IAsyncLifetime
+public sealed class InterceptedAccessorsTests : IDisposable
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection = Sqlite.Open();
 
-    public async Task InitializeAsync() => await _connection.OpenAsync();
-
-    public async Task DisposeAsync() => await _connection.DisposeAsync();
+    public void Dispose() => _connection.Dispose();
 
     private InterceptedAccessors AccessorsOf<TEntity>()
     {

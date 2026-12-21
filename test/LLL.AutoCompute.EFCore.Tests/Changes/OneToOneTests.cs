@@ -1,94 +1,62 @@
 ﻿using System.Linq.Expressions;
-using AwesomeAssertions;
-using LLL.AutoCompute.ChangeCalculators;
 
 namespace LLL.AutoCompute.EFCore.Tests.Changes;
 
-public class OneToOneTests
+public class OneToOneTests : PersonTests
 {
-    private static readonly Expression<Func<Person, PetColor?>> _computedExpression = person => person.FavoritePet != null ? person.FavoritePet.Color : null;
+    private static readonly Expression<Func<Person, PetColor?>> _favoritePetColor =
+        person => person.FavoritePet != null ? person.FavoritePet.Color : null;
 
     [Fact]
     public async Task TestReferenceSet()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var (person, pet) = (Context.PersonA, Context.PetA1);
         person.FavoritePet = pet;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(null, PetColor.Orange)}
-        });
+        (await GetChanges(_favoritePetColor, c => c.ValueChange())).ShouldBe((person, new(null, PetColor.Orange)));
     }
 
     [Fact]
     public async Task TestInverseReferenceSet()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
+        var (person, pet) = (Context.PersonA, Context.PetA1);
         pet.FavoritePetInverse = person;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(null, PetColor.Orange)}
-        });
+        (await GetChanges(_favoritePetColor, c => c.ValueChange())).ShouldBe((person, new(null, PetColor.Orange)));
     }
 
     [Fact]
     public async Task TestReferencedEntityModified()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        person.FavoritePet = pet;
-        await context.SaveChangesAsync();
-
+        var (person, pet) = await SaveFavoritePet();
         pet.Color = PetColor.Black;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(PetColor.Orange, PetColor.Black)}
-        });
+        (await GetChanges(_favoritePetColor, c => c.ValueChange())).ShouldBe((person, new(PetColor.Orange, PetColor.Black)));
     }
 
     [Fact]
     public async Task TestReferenceUnset()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        person.FavoritePet = pet;
-        await context.SaveChangesAsync();
-
+        var (person, pet) = await SaveFavoritePet();
         person.FavoritePet = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(PetColor.Orange, null)}
-        });
+        (await GetChanges(_favoritePetColor, c => c.ValueChange())).ShouldBe((person, new(PetColor.Orange, null)));
     }
 
     [Fact]
     public async Task TestReferenceUnsetInverse()
     {
-        using var context = await TestDbContextFactory.Create<PersonDbContext>();
-
-        var person = context!.Set<Person>().Find(PersonDbContext.PersonAId)!;
-        var pet = context!.Set<Pet>().Find(PersonDbContext.PersonAPet1Id)!;
-        person.FavoritePet = pet;
-        await context.SaveChangesAsync();
-
+        var (person, pet) = await SaveFavoritePet();
         pet.FavoritePetInverse = null;
 
-        var changes = await context.GetChangesAsync(_computedExpression, default, static c => c.ValueChange());
-        changes.Should().BeEquivalentTo(new Dictionary<Person, ValueChange<PetColor?>>{
-            { person, new ValueChange<PetColor?>(PetColor.Orange, null)}
-        });
+        (await GetChanges(_favoritePetColor, c => c.ValueChange())).ShouldBe((person, new(PetColor.Orange, null)));
+    }
+
+    private async Task<(Person, Pet)> SaveFavoritePet()
+    {
+        var (person, pet) = (Context.PersonA, Context.PetA1);
+        person.FavoritePet = pet;
+        await Context.SaveChangesAsync();
+        return (person, pet);
     }
 }

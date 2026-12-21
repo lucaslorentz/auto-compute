@@ -7,11 +7,12 @@ public class ComputedCollectionTests
     [Fact]
     public async Task TestCreateAndUpdateChainedItems()
     {
-        using var context = await GetDbContextAsync();
+        using var context = await TestDbContextFactory.Create(o => new CommerceDbContext(o));
 
         var customerA = context.Customers.Find(CommerceDbContext.CustomerAId)!;
 
-        VerifyInitialStateCustomerA(customerA);
+        customerA.OrderCount.Should().Be(1);
+        customerA.TotalSpent.Should().Be(20);
 
         var order1 = context.Orders.Find(1)!;
 
@@ -65,7 +66,7 @@ public class ComputedCollectionTests
         order2.Total.Should().Be(35);
         order2.Items.Should().Contain(order2ItemA); // Verify item A was reused and not recreated
 
-        var order3ItemB = order2.Items.First(i => i.Product!.Id == CommerceDbContext.ProductBId);
+        var order3ItemB = order3.Items.First(i => i.Product!.Id == CommerceDbContext.ProductBId);
         order3ItemB.UnitPrice.Should().Be(5);
         order3ItemB.Total.Should().Be(15);
         order3.Total.Should().Be(35);
@@ -76,16 +77,5 @@ public class ComputedCollectionTests
 
         // Verify collections were not loaded to compute incremental properties
         context.Entry(customerA).Navigation(nameof(Customer.Orders)).IsLoaded.Should().BeFalse();
-    }
-
-    private static async Task<CommerceDbContext> GetDbContextAsync()
-    {
-        return await TestDbContextFactory.Create<CommerceDbContext>();
-    }
-
-    private static void VerifyInitialStateCustomerA(Customer customerA)
-    {
-        customerA.OrderCount.Should().Be(1);
-        customerA.TotalSpent.Should().Be(20);
     }
 }

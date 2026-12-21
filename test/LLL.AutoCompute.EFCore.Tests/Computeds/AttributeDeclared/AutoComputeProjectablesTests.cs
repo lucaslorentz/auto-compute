@@ -2,7 +2,6 @@ using AwesomeAssertions;
 using EntityFrameworkCore.Projectables;
 using LLL.AutoCompute.EFCore.Internal;
 using LLL.AutoCompute.Projectables;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
@@ -41,31 +40,10 @@ public class AcProjectableFluent
 
 public class AutoComputeProjectablesTests
 {
-    private static DbContextOptions Options<TContext>(SqliteConnection connection, bool projectables = true)
-        where TContext : DbContext
-    {
-        var builder = new DbContextOptionsBuilder<TContext>();
-        builder.UseSqlite(connection).EnableServiceProviderCaching(false).UseAutoCompute(c =>
-        {
-            if (projectables)
-                c.AddProjectables();
-        });
-        return builder.Options;
-    }
-
-    private static async Task<SqliteConnection> Open()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        return connection;
-    }
-
     [Fact]
     public async Task AddProjectables_AttributeCanPointToAProjectableMethod_ExpandingNestedMembers()
     {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcProjectableOrder>(Options<AcSingleEntityContext<AcProjectableOrder>>(connection));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(b => b.Entity<AcProjectableOrder>(), c => c.AddProjectables());
         var entity = new AcProjectableOrder { Id = 1, Quantity = 2, Price = 3 };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -79,9 +57,7 @@ public class AutoComputeProjectablesTests
     [Fact]
     public async Task AddProjectables_AttributeCanPointToAProjectableProperty()
     {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcProjectableProperty>(Options<AcSingleEntityContext<AcProjectableProperty>>(connection));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(b => b.Entity<AcProjectableProperty>(), c => c.AddProjectables());
         var entity = new AcProjectableProperty { Id = 1, Name = "abc" };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -91,11 +67,8 @@ public class AutoComputeProjectablesTests
     [Fact]
     public async Task AddProjectables_ExpandsProjectableMembersInFluentExpressions()
     {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcProjectableFluent>(
-            Options<AcSingleEntityContext<AcProjectableFluent>>(connection),
-            b => b.Entity<AcProjectableFluent>().ComputedProperty(e => e.V, e => e.CalculateDoubled()));
-        await context.Database.EnsureCreatedAsync();
+        await using var context = await TestDb.CreateContext(
+            b => b.Entity<AcProjectableFluent>().ComputedProperty(e => e.V, e => e.CalculateDoubled()), c => c.AddProjectables());
         var entity = new AcProjectableFluent { Id = 1, N = 4 };
         context.Add(entity);
         await context.SaveChangesAsync();
@@ -107,21 +80,14 @@ public class AutoComputeProjectablesTests
     }
 
     [Fact]
-    public async Task WithoutAddProjectables_AnAttributePointingToAProjectableMemberFails()
-    {
-        await using var connection = await Open();
-        await using var context = new AcSingleEntityContext<AcProjectableOrder>(
-            Options<AcSingleEntityContext<AcProjectableOrder>>(connection, projectables: false));
-
-        var build = () => context.Model;
-
-        build.Should().Throw<Exception>().Which.ToString().Should().Contain("no expression resolver handles");
-    }
+    public void WithoutAddProjectables_AnAttributePointingToAProjectableMemberFails()
+        => TestDb.GetModelError(b => b.Entity<AcProjectableOrder>()).ToString()
+            .Should().Contain("no expression resolver handles");
 
     [Fact]
     public void AddProjectables_KeepsTheBuilderTypeForChaining()
     {
-        var builder = new DbContextOptionsBuilder<AcSingleEntityContext<AcProjectableFluent>>();
+        var builder = new DbContextOptionsBuilder();
         builder.UseSqlite("Data Source=:memory:").UseAutoCompute(c => c.AddProjectables().EnableBackfillInMigrations());
 
         var extension = builder.Options.FindExtension<ComputedOptionsExtension>()!;

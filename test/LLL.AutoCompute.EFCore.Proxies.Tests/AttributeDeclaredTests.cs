@@ -42,25 +42,19 @@ public class DeclaredContext(DbContextOptions options, bool changeTracking) : Db
 }
 
 /// <summary>A computed declared with the attribute behaves like one declared with the fluent API, proxies included.</summary>
-public class AttributeDeclaredTests : IAsyncLifetime
+public sealed class AttributeDeclaredTests : IDisposable
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection = Sqlite.Open();
 
-    public async Task InitializeAsync() => await _connection.OpenAsync();
-
-    public async Task DisposeAsync() => await _connection.DisposeAsync();
+    public void Dispose() => _connection.Dispose();
 
     private DeclaredContext CreateContext(ProxyMode mode, bool autoComputeProxies)
     {
-        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute();
-        if (mode is ProxyMode.LazyLoading or ProxyMode.Both)
-            builder.UseLazyLoadingProxies();
-        if (mode is ProxyMode.ChangeTracking or ProxyMode.Both)
-            builder.UseChangeTrackingProxies();
+        var builder = new DbContextOptionsBuilder().UseSqlite(_connection).UseAutoCompute().UseProxies(mode);
         if (autoComputeProxies)
             builder.UseAutoComputeProxies();
 
-        return mode is ProxyMode.ChangeTracking or ProxyMode.Both
+        return mode.TracksChanges()
             ? new ChangeTrackingDeclaredContext(builder.Options)
             : new DeclaredContext(builder.Options, changeTracking: false);
     }
@@ -80,10 +74,7 @@ public class AttributeDeclaredTests : IAsyncLifetime
         return CreateContext(mode, autoComputeProxies);
     }
 
-    [Theory]
-    [InlineData(ProxyMode.LazyLoading)]
-    [InlineData(ProxyMode.ChangeTracking)]
-    [InlineData(ProxyMode.Both)]
+    [Theory, AllProxyModes]
     public async Task StoredOnSave_AndRecomputedOnAccessWithTheProxy(ProxyMode mode)
     {
         await using var context = await CreateContextWithAuthor(mode, autoComputeProxies: true);
@@ -98,10 +89,7 @@ public class AttributeDeclaredTests : IAsyncLifetime
         fresh.Set<DeclaredAuthor>().AsNoTracking().Single().BookCount.Should().Be(3);
     }
 
-    [Theory]
-    [InlineData(ProxyMode.LazyLoading)]
-    [InlineData(ProxyMode.ChangeTracking)]
-    [InlineData(ProxyMode.Both)]
+    [Theory, AllProxyModes]
     public async Task WithoutTheProxy_ReadsTheStoredValueUntilSaving(ProxyMode mode)
     {
         await using var context = await CreateContextWithAuthor(mode, autoComputeProxies: false);

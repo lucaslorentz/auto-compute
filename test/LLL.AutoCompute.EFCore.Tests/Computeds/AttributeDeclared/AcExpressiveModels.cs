@@ -1,21 +1,7 @@
 using System.ComponentModel.DataAnnotations.Schema;
-using System.Linq.Expressions;
 using ExpressiveSharp;
-using Microsoft.EntityFrameworkCore;
 
 namespace LLL.AutoCompute.EFCore.Tests.Computeds.AttributeDeclared;
-
-// ---- Fluent API precedence and Ignore ------------------------------------------------------
-
-public class AcOverrideContext(DbContextOptions options) : DbContext(options)
-{
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<AcPet>();
-        modelBuilder.Entity<AcPerson>().Ignore(p => p.Description);
-        modelBuilder.Entity<AcPerson>().ComputedProperty(p => p.NumberOfCats, p => p.Name.Length + 100);
-    }
-}
 
 // ---- Inheritance ---------------------------------------------------------------------------
 
@@ -34,15 +20,6 @@ public class AcBase
 public class AcDerived : AcBase
 {
     public string? Extra { get; set; }
-}
-
-public class AcInheritanceContext(DbContextOptions options) : DbContext(options)
-{
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<AcBase>();
-        modelBuilder.Entity<AcDerived>();
-    }
 }
 
 // ---- [NotMapped] ---------------------------------------------------------------------------
@@ -105,8 +82,6 @@ public class AcCyclic
     [Expressive] private int Calc() => Count + 1;
 }
 
-// ---- Change tracking strategy without original values --------------------------------------
-
 // ---- TPH with a virtual [Expressive] computation overridden by the subclasses ----------------
 
 public class AcShape
@@ -129,16 +104,6 @@ public class AcRound : AcShape
 {
     public int R { get; set; } = 5;
     [Expressive] public override int Area() => R * R * 3;
-}
-
-public class AcShapeContext(DbContextOptions options) : DbContext(options)
-{
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<AcShape>();
-        modelBuilder.Entity<AcSquare>();
-        modelBuilder.Entity<AcRound>();
-    }
 }
 
 /// <summary>A chain of members calling each other: the resolver must expand every level.</summary>
