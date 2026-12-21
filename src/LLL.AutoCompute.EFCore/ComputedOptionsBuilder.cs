@@ -20,12 +20,6 @@ public class ComputedOptionsBuilder : IAutoComputeBuilder
         _optionsBuilder = optionsBuilder;
     }
 
-    public ComputedOptionsBuilder AnalyzerFactory(Func<IServiceProvider, IModel, ComputedExpressionAnalyzer>? factory)
-    {
-        _extension.AnalyzerFactory = factory;
-        return this;
-    }
-
     /// <summary>
     /// Configures the analyzer that processes the computed expressions, for example adding expression modifiers.
     /// The service provider is the one of the context.

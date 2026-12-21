@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 namespace LLL.AutoCompute.EFCore.Metadata.Conventions;
 
 public class ComputedConventionSetPlugin(
-    Func<IModel, IComputedExpressionAnalyzer> analyzerFactory,
+    IComputedExpressionAnalyzerFactory analyzerFactory,
     IDbContextOptions contextOptions,
     IEnumerable<IExpressionResolver> resolvers
 ) : IConventionSetPlugin

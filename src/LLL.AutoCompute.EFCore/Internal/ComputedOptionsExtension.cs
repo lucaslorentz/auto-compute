@@ -13,8 +13,6 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
 {
     public DbContextOptionsExtensionInfo Info => new ComputedOptionsExtensionInfo(this);
 
-    public Func<IServiceProvider, IModel, IComputedExpressionAnalyzer>? AnalyzerFactory { get; set; }
-
     public List<Action<IServiceProvider, ComputedExpressionAnalyzer>> AnalyzerConfigurations { get; } = [];
 
     public bool EnableBackfillInMigrations { get; set; }
@@ -25,12 +23,7 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
 
     public void ApplyServices(IServiceCollection services)
     {
-        services.AddSingleton(s => new Func<IModel, IComputedExpressionAnalyzer>((model) =>
-        {
-            return AnalyzerFactory is not null
-                ? AnalyzerFactory(s, model)
-                : DefaultAnalyzerFactory(s, model);
-        }));
+        services.AddSingleton<IComputedExpressionAnalyzerFactory>(s => new ComputedExpressionAnalyzerFactory(s, AnalyzerConfigurations));
 
         foreach (var resolverType in ResolverTypes)
             services.AddSingleton(typeof(IExpressionResolver), resolverType);
@@ -47,23 +40,6 @@ public class ComputedOptionsExtension : IDbContextOptionsExtension
 
     public void Validate(IDbContextOptions options)
     {
-    }
-
-    private IComputedExpressionAnalyzer DefaultAnalyzerFactory(
-        IServiceProvider service, IModel model)
-    {
-        var analyzer = new ComputedExpressionAnalyzer()
-            .AddDefaults()
-            .AddObservedMemberAccessLocator(new EFCoreObservedMemberAccessLocator(model))
-            .SetObservedEntityTypeResolver(new EFCoreObservedEntityTypeResolver(model));
-
-        foreach (var configure in service.GetServices<IAnalyzerConfigurator>())
-            configure.Configure(analyzer);
-
-        foreach (var customize in AnalyzerConfigurations)
-            customize(service, analyzer);
-
-        return analyzer;
     }
 
     private class ComputedOptionsExtensionInfo(IDbContextOptionsExtension extension)

@@ -1,3 +1,4 @@
+using LLL.AutoCompute.EFCore.Internal;
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 namespace LLL.AutoCompute.EFCore.Metadata.Conventions;
 
 class DesignTimeComputedConvention(
-    Func<IModel, IComputedExpressionAnalyzer> analyzerFactory,
+    IComputedExpressionAnalyzerFactory analyzerFactory,
     bool enableBackfillInMigrations
 ) : IModelFinalizingConvention
 {
@@ -38,7 +39,7 @@ class DesignTimeComputedConvention(
             DesignTimeComputedStore.Factories = factories;
 
             // 2. Compute hashes from expanded expressions (after expression modifiers)
-            var analyzer = analyzerFactory((IModel)model);
+            var analyzer = analyzerFactory.CreateAnalyzer((IModel)model);
             foreach (var entityType in model.GetEntityTypes())
             {
                 foreach (var property in entityType.GetDeclaredProperties())

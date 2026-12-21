@@ -1,15 +1,16 @@
-﻿using LLL.AutoCompute.EFCore.Metadata.Internal;
+﻿using LLL.AutoCompute.EFCore.Internal;
+using LLL.AutoCompute.EFCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 namespace LLL.AutoCompute.EFCore.Metadata.Conventions;
 
-class ComputedRuntimeConvention(Func<IModel, IComputedExpressionAnalyzer> analyzerFactory)
+class ComputedRuntimeConvention(IComputedExpressionAnalyzerFactory analyzerFactory)
     : IModelFinalizedConvention
 {
     public IModel ProcessModelFinalized(IModel model)
     {
-        var analyzer = analyzerFactory(model);
+        var analyzer = analyzerFactory.CreateAnalyzer(model);
 
         model.SetExpressionAnalyzer(analyzer);
 
