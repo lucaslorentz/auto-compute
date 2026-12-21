@@ -32,6 +32,16 @@ person.Pets.Add(new Pet { Type = PetType.Cat });
 dbContext.SaveChanges(); // NumberOfCats is recalculated and saved together
 ```
 
+Or declare it on the entity, with the [ExpressiveSharp integration](#integrations):
+
+```csharp
+[AutoCompute(FromMember = nameof(CalculateNumberOfCats))]
+public int NumberOfCats { get; protected set; }
+
+[Expressive]
+private int CalculateNumberOfCats() => Pets.Count(pet => pet.Type == PetType.Cat);
+```
+
 The value is a regular column, so you can filter and sort by it without joins or calculations at query time:
 
 ```csharp
