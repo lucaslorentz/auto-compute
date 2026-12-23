@@ -20,15 +20,15 @@ public class EFCoreObservedEntityType(IEntityType entityType)
         };
     }
 
-    public async Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes)
+    public async Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes, CancellationToken cancellationToken)
     {
         foreach (var entityEntry in dbContext.EntityEntriesOfType(entityType))
         {
-            await CollectChangesAsync(entityEntry, changes);
+            await CollectChangesAsync(entityEntry, changes, cancellationToken);
         }
     }
 
-    public async Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes)
+    public async Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes, CancellationToken cancellationToken)
     {
         switch (entityEntry.State)
         {

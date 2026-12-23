@@ -18,12 +18,12 @@ public class ComputedSaveChangesInterceptor(
     {
         if (updateComputedsOnSave)
         {
-            await eventData.Context!.UpdateComputedsAsync();
+            await eventData.Context!.UpdateComputedsAsync(cancellationToken);
         }
 
         if (notifyObserversOnSave)
         {
-            var observersNotifier = await eventData.Context!.CreateObserversNotifier();
+            var observersNotifier = await eventData.Context!.CreateObserversNotifier(cancellationToken);
 
             _computedObserversNotifiers.AddOrUpdate(eventData.Context!, observersNotifier);
         }

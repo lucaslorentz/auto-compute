@@ -45,7 +45,7 @@ public class EFCoreObservedNavigation(
     {
         var dbContext = input.Get<DbContext>();
 
-        await dbContext.BulkLoadAsync(sourceEntities, Member);
+        await dbContext.BulkLoadAsync(sourceEntities, Member, input.Get<CancellationToken>());
 
         var targetEntities = new Dictionary<object, IReadOnlyCollection<object>>();
         foreach (var sourceEntity in sourceEntities)
@@ -57,7 +57,7 @@ public class EFCoreObservedNavigation(
             var navigationEntry = entityEntry.Navigation(Member);
 
             if (!navigationEntry.IsLoaded && entityEntry.State != EntityState.Detached)
-                await navigationEntry.LoadAsync();
+                await navigationEntry.LoadAsync(input.Get<CancellationToken>());
 
             targetEntities.Add(sourceEntity, navigationEntry.GetOriginalEntities());
         }
@@ -70,7 +70,7 @@ public class EFCoreObservedNavigation(
     {
         var dbContext = input.Get<DbContext>();
 
-        await dbContext.BulkLoadAsync(sourceEntities, Member);
+        await dbContext.BulkLoadAsync(sourceEntities, Member, input.Get<CancellationToken>());
 
         var targetEntities = new Dictionary<object, IReadOnlyCollection<object>>();
         foreach (var sourceEntity in sourceEntities)
@@ -79,7 +79,7 @@ public class EFCoreObservedNavigation(
             var navigationEntry = entityEntry.Navigation(Member);
 
             if (!navigationEntry.IsLoaded && entityEntry.State != EntityState.Detached)
-                await navigationEntry.LoadAsync();
+                await navigationEntry.LoadAsync(input.Get<CancellationToken>());
 
             targetEntities.Add(sourceEntity, navigationEntry.GetCurrentEntities());
         }
@@ -176,29 +176,29 @@ public class EFCoreObservedNavigation(
         }
     }
 
-    public override async Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes)
+    public override async Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes, CancellationToken cancellationToken)
     {
         foreach (var entityEntry in dbContext.EntityEntriesOfType(Member.DeclaringEntityType))
         {
-            await CollectChangesAsync(entityEntry, changes);
+            await CollectChangesAsync(entityEntry, changes, cancellationToken);
         }
         if (Member.Inverse is not null)
         {
             foreach (var entityEntry in dbContext.EntityEntriesOfType(Member.Inverse.DeclaringEntityType))
             {
-                await CollectChangesAsync(entityEntry, changes);
+                await CollectChangesAsync(entityEntry, changes, cancellationToken);
             }
         }
         if (Member is ISkipNavigation skipNavigation)
         {
             foreach (var joinEntry in dbContext.EntityEntriesOfType(skipNavigation.JoinEntityType))
             {
-                await CollectChangesAsync(joinEntry, changes);
+                await CollectChangesAsync(joinEntry, changes, cancellationToken);
             }
         }
     }
 
-    public override async Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes)
+    public override async Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes, CancellationToken cancellationToken)
     {
         if (entityEntry.State != EntityState.Added
             && entityEntry.State != EntityState.Deleted
@@ -236,7 +236,7 @@ public class EFCoreObservedNavigation(
                     || inverseNavigationEntry.IsModified)
                 {
                     if (!inverseNavigationEntry.IsLoaded && entityEntry.State != EntityState.Detached)
-                        await inverseNavigationEntry.LoadAsync();
+                        await inverseNavigationEntry.LoadAsync(cancellationToken);
 
                     var modifiedEntities = inverseNavigationEntry.GetModifiedEntities();
 
@@ -251,14 +251,15 @@ public class EFCoreObservedNavigation(
 
         if (Member is ISkipNavigation skipNavigation && skipNavigation.JoinEntityType.IsAssignableFrom(entityEntry.Metadata))
         {
-            await CollectJoinEntryChangesAsync(skipNavigation, entityEntry, changes);
+            await CollectJoinEntryChangesAsync(skipNavigation, entityEntry, changes, cancellationToken);
         }
     }
 
     private async Task CollectJoinEntryChangesAsync(
         ISkipNavigation skipNavigation,
         EntityEntry joinEntry,
-        EFCoreChangeset changes)
+        EFCoreChangeset changes,
+        CancellationToken cancellationToken)
     {
         var dependentToPrincipal = skipNavigation.ForeignKey.DependentToPrincipal;
         var joinReferenceToOther = skipNavigation.Inverse?.ForeignKey.DependentToPrincipal;
@@ -266,7 +267,7 @@ public class EFCoreObservedNavigation(
         // Join entities are not required to have navigations back to the principals
         if (dependentToPrincipal is null || joinReferenceToOther is null)
         {
-            await CollectJoinEntryChangesFromForeignKeysAsync(skipNavigation, joinEntry, changes);
+            await CollectJoinEntryChangesFromForeignKeysAsync(skipNavigation, joinEntry, changes, cancellationToken);
             return;
         }
 
@@ -278,7 +279,7 @@ public class EFCoreObservedNavigation(
             || dependentToPrincipalEntry.IsModified)
         {
             if (!dependentToPrincipalEntry.IsLoaded && joinEntry.State != EntityState.Detached)
-                await dependentToPrincipalEntry.LoadAsync();
+                await dependentToPrincipalEntry.LoadAsync(cancellationToken);
 
             if (joinEntry.State == EntityState.Added
                 || dependentToPrincipalEntry.IsModified)
@@ -305,7 +306,8 @@ public class EFCoreObservedNavigation(
     private async Task CollectJoinEntryChangesFromForeignKeysAsync(
         ISkipNavigation skipNavigation,
         EntityEntry joinEntry,
-        EFCoreChangeset changes)
+        EFCoreChangeset changes,
+        CancellationToken cancellationToken)
     {
         if (skipNavigation.Inverse is null)
             return;
@@ -316,8 +318,8 @@ public class EFCoreObservedNavigation(
         if (joinEntry.State == EntityState.Added
             || joinEntry.State == EntityState.Modified)
         {
-            var entity = await FindPrincipalAsync(joinEntry, toPrincipalForeignKey, joinEntry.CurrentValues);
-            var otherEntity = await FindPrincipalAsync(joinEntry, toOtherForeignKey, joinEntry.CurrentValues);
+            var entity = await FindPrincipalAsync(joinEntry, toPrincipalForeignKey, joinEntry.CurrentValues, cancellationToken);
+            var otherEntity = await FindPrincipalAsync(joinEntry, toOtherForeignKey, joinEntry.CurrentValues, cancellationToken);
 
             if (entity is not null && otherEntity is not null)
                 changes.RegisterNavigationAdded(Member, entity, otherEntity);
@@ -326,8 +328,8 @@ public class EFCoreObservedNavigation(
         if (joinEntry.State == EntityState.Deleted
             || joinEntry.State == EntityState.Modified)
         {
-            var entity = await FindPrincipalAsync(joinEntry, toPrincipalForeignKey, joinEntry.OriginalValues);
-            var otherEntity = await FindPrincipalAsync(joinEntry, toOtherForeignKey, joinEntry.OriginalValues);
+            var entity = await FindPrincipalAsync(joinEntry, toPrincipalForeignKey, joinEntry.OriginalValues, cancellationToken);
+            var otherEntity = await FindPrincipalAsync(joinEntry, toOtherForeignKey, joinEntry.OriginalValues, cancellationToken);
 
             if (entity is not null && otherEntity is not null)
                 changes.RegisterNavigationRemoved(Member, entity, otherEntity);
@@ -337,7 +339,8 @@ public class EFCoreObservedNavigation(
     private static async Task<object?> FindPrincipalAsync(
         EntityEntry joinEntry,
         IForeignKey foreignKey,
-        PropertyValues joinValues)
+        PropertyValues joinValues,
+        CancellationToken cancellationToken)
     {
         // Principal keys are stable, so tracked principals are matched on their current values
         foreach (var principalEntry in joinEntry.Context.EntityEntriesOfType(foreignKey.PrincipalEntityType))
@@ -360,7 +363,7 @@ public class EFCoreObservedNavigation(
             keyValues[i] = keyValue;
         }
 
-        return await joinEntry.Context.FindAsync(foreignKey.PrincipalEntityType.ClrType, keyValues);
+        return await joinEntry.Context.FindAsync(foreignKey.PrincipalEntityType.ClrType, keyValues, cancellationToken);
     }
 
     public async Task<IReadOnlyList<ObservedNavigationChange>> GetChangesAsync(ComputedInput input)

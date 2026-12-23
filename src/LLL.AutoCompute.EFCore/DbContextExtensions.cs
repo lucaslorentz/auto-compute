@@ -30,7 +30,8 @@ public static class DbContextExtensions
         this DbContext dbContext,
         Expression<Func<TEntity, TValue>> computedExpression,
         Expression<Func<TEntity, bool>>? filterExpression,
-        ChangeCalculatorSelector<TValue, TChange> calculationSelector)
+        ChangeCalculatorSelector<TValue, TChange> calculationSelector,
+        CancellationToken cancellationToken = default)
         where TEntity : class
     {
         var changesProvider = dbContext.GetChangesProvider(
@@ -38,7 +39,7 @@ public static class DbContextExtensions
             filterExpression,
             calculationSelector);
 
-        return await changesProvider.GetChangesAsync();
+        return await changesProvider.GetChangesAsync(cancellationToken);
     }
 
     public static EFCoreChangesProvider<TEntity, TChange> GetChangesProvider<TEntity, TValue, TChange>(
@@ -80,7 +81,9 @@ public static class DbContextExtensions
         );
     }
 
-    public static async Task<int> UpdateComputedsAsync(this DbContext dbContext)
+    public static async Task<int> UpdateComputedsAsync(
+        this DbContext dbContext,
+        CancellationToken cancellationToken = default)
     {
         return await WithoutAutoDetectChangesAsync(dbContext, async () =>
         {
@@ -96,11 +99,11 @@ public static class DbContextExtensions
 
             var observedMembers = sortedComputedMembers.SelectMany(x => x.ObservedMembers).ToHashSet();
             foreach (var observedMember in observedMembers)
-                await observedMember.CollectChangesAsync(dbContext, changesToProcess);
+                await observedMember.CollectChangesAsync(dbContext, changesToProcess, cancellationToken);
 
             var observedEntityTypes = sortedComputedMembers.SelectMany(x => x.ObservedEntityTypes).ToHashSet();
             foreach (var observedEntityType in observedEntityTypes)
-                await observedEntityType.CollectChangesAsync(dbContext, changesToProcess);
+                await observedEntityType.CollectChangesAsync(dbContext, changesToProcess, cancellationToken);
 
             var updates = new EFCoreChangeset();
 
@@ -121,6 +124,8 @@ public static class DbContextExtensions
                     if (!targetComputeds.Contains(computed))
                         continue;
 
+                    cancellationToken.ThrowIfCancellationRequested();
+
                     try
                     {
                         visitedComputedMembers.Add(computed);
@@ -128,7 +133,8 @@ public static class DbContextExtensions
                         var input = new ComputedInput()
                             .Set(dbContext)
                             .Set(changesToProcess)
-                            .Set(new LoadedEntitySet(loadedEntities));
+                            .Set(new LoadedEntitySet(loadedEntities))
+                            .Set(cancellationToken);
 
                         var newChanges = await computed.Update(input);
 
@@ -150,7 +156,7 @@ public static class DbContextExtensions
                         newChanges.MergeInto(changesToProcess, false);
 
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         throw new Exception($"Failed to update computed {computed.ToDebugString()}", ex);
                     }
@@ -159,7 +165,9 @@ public static class DbContextExtensions
         });
     }
 
-    public static async Task<IComputedObserversNotifier> CreateObserversNotifier(this DbContext dbContext)
+    public static async Task<IComputedObserversNotifier> CreateObserversNotifier(
+        this DbContext dbContext,
+        CancellationToken cancellationToken = default)
     {
         return await WithoutAutoDetectChangesAsync(dbContext, async () =>
         {
@@ -171,15 +179,16 @@ public static class DbContextExtensions
 
             var observedMembers = allComputedObservers.SelectMany(x => x.ObservedMembers).ToHashSet();
             foreach (var observedMember in observedMembers)
-                await observedMember.CollectChangesAsync(dbContext, changesToProcess);
+                await observedMember.CollectChangesAsync(dbContext, changesToProcess, cancellationToken);
 
             var observedEntityTypes = allComputedObservers.SelectMany(x => x.ObservedEntityTypes).ToHashSet();
             foreach (var observedEntityType in observedEntityTypes)
-                await observedEntityType.CollectChangesAsync(dbContext, changesToProcess);
+                await observedEntityType.CollectChangesAsync(dbContext, changesToProcess, cancellationToken);
 
             var input = new ComputedInput()
                 .Set(dbContext)
-                .Set(changesToProcess);
+                .Set(changesToProcess)
+                .Set(cancellationToken);
 
             var computedObserversNotifier = new ComputedObserversNotifier();
 

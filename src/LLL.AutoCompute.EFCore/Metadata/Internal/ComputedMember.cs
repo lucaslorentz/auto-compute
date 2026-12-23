@@ -16,11 +16,11 @@ public abstract class ComputedMember(
 {
     public IEntityType EntityType => Property.DeclaringType.ContainingEntityType;
     public abstract IPropertyBase Property { get; }
-    public abstract Task<ComputedMemberConsistency> CheckConsistencyAsync(DbContext dbContext, DateTime since);
+    public abstract Task<ComputedMemberConsistency> CheckConsistencyAsync(DbContext dbContext, DateTime since, CancellationToken cancellationToken = default);
     public abstract IQueryable QueryInconsistentEntities(DbContext dbContext, DateTime since);
     public abstract LambdaExpression GetIsMemberInconsistentLambda(DbContext dbContext);
     public abstract LambdaExpression GetIsMemberConsistentLambda(DbContext dbContext);
-    public abstract Task FixAsync(object entity, DbContext dbContext);
+    public abstract Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default);
 
     public override string ToDebugString()
     {
@@ -45,7 +45,8 @@ public abstract class ComputedMember(
         object? newValue,
         EFCoreChangeset? updateChanges,
         IReadOnlySet<IPropertyBase> updateMembers,
-        Delegate? reuseKeySelector)
+        Delegate? reuseKeySelector,
+        CancellationToken cancellationToken)
     {
         var navigation = navigationEntry.Metadata;
         var dbContext = navigationEntry.EntityEntry.Context;
@@ -76,7 +77,7 @@ public abstract class ComputedMember(
                     {
                         var observedMember = member.GetObservedMember();
                         if (observedMember is not null)
-                            await observedMember.CollectChangesAsync(entry, updateChanges);
+                            await observedMember.CollectChangesAsync(entry, updateChanges, cancellationToken);
                     }
                 }
             }
@@ -103,7 +104,8 @@ public abstract class ComputedMember(
                                 newMemberValue,
                                 updateChanges,
                                 FrozenSet<IPropertyBase>.Empty,
-                                null);
+                                null,
+                                cancellationToken);
                             break;
                         default:
                             throw new NotSupportedException($"Controlled member {memberToUpdate} is not supported");
@@ -131,7 +133,7 @@ public abstract class ComputedMember(
                 if (observedEntityType is not null)
                 {
                     var entry = dbContext.Entry(entityToRemove);
-                    await observedEntityType.CollectChangesAsync(entry, updateChanges);
+                    await observedEntityType.CollectChangesAsync(entry, updateChanges, cancellationToken);
                 }
             }
         }
@@ -154,7 +156,7 @@ public abstract class ComputedMember(
                 if (observedEntityType is not null)
                 {
                     var entry = dbContext.Entry(entityToAdd);
-                    await observedEntityType.CollectChangesAsync(entry, updateChanges);
+                    await observedEntityType.CollectChangesAsync(entry, updateChanges, cancellationToken);
                 }
             }
         }
@@ -178,7 +180,7 @@ public abstract class ComputedMember<TEntity, TMember>(
     : ComputedMember(changesProvider)
     where TEntity : class
 {
-    public override async Task<ComputedMemberConsistency> CheckConsistencyAsync(DbContext dbContext, DateTime since)
+    public override async Task<ComputedMemberConsistency> CheckConsistencyAsync(DbContext dbContext, DateTime since, CancellationToken cancellationToken = default)
     {
         var data = await dbContext.CreateConsistencyQuery<TEntity>(EntityType, since)
             .GroupBy(GetIsMemberConsistentLambda(dbContext))
@@ -187,7 +189,7 @@ public abstract class ComputedMember<TEntity, TMember>(
                 IsConsistent = x.Key,
                 Count = x.Count()
             })
-            .ToArrayAsync();
+            .ToArrayAsync(cancellationToken);
 
         var result = data.ToDictionary(x => x.IsConsistent, x => x.Count);
 
