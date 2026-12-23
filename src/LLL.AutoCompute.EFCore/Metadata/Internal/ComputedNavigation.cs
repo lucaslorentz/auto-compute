@@ -37,24 +37,24 @@ public class ComputedNavigation<TEntity, TProperty>(
                 change);
 
             if (!navigationEntry.IsLoaded && entityEntry.State != EntityState.Detached)
-                await navigationEntry.LoadAsync();
+                await navigationEntry.LoadAsync(input.Get<CancellationToken>());
 
-            await MaybeUpdateNavigation(navigationEntry, newValue, updateChanges, ControlledMembers, ReuseKeySelector);
+            await MaybeUpdateNavigation(navigationEntry, newValue, updateChanges, ControlledMembers, ReuseKeySelector, input.Get<CancellationToken>());
         }
         return updateChanges;
     }
 
-    public override async Task FixAsync(object entity, DbContext dbContext)
+    public override async Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default)
     {
         var entityEntry = dbContext.Entry(entity);
         var navigationEntry = entityEntry.Navigation(navigationBase);
 
         if (!navigationEntry.IsLoaded && entityEntry.State != EntityState.Detached)
-            await navigationEntry.LoadAsync();
+            await navigationEntry.LoadAsync(cancellationToken);
 
         var newValue = _compiledExpression((TEntity)entity);
 
-        await MaybeUpdateNavigation(navigationEntry, newValue, null, ControlledMembers, ReuseKeySelector);
+        await MaybeUpdateNavigation(navigationEntry, newValue, null, ControlledMembers, ReuseKeySelector, cancellationToken);
     }
 
     private static TProperty GetOriginalValue(NavigationEntry navigationEntry)

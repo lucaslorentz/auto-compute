@@ -42,15 +42,15 @@ public class EFCoreObservedProperty(
         return currentValueGetter();
     }
 
-    public override async Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes)
+    public override async Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes, CancellationToken cancellationToken)
     {
         foreach (var entityEntry in dbContext.EntityEntriesOfType(Member.DeclaringType))
         {
-            await CollectChangesAsync(entityEntry, changes);
+            await CollectChangesAsync(entityEntry, changes, cancellationToken);
         }
     }
 
-    public override async Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes)
+    public override async Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes, CancellationToken cancellationToken)
     {
         if (entityEntry.State == EntityState.Added
             || entityEntry.State == EntityState.Deleted

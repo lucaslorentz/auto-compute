@@ -264,16 +264,16 @@ public static class ModelExtensions
         );
     }
 
-    private static readonly MethodInfo _bulkLoadAsyncTMethodInfo = ((Func<DbContext, IEnumerable<object>, INavigationBase, Task>)BulkLoadAsync<object>)
+    private static readonly MethodInfo _bulkLoadAsyncTMethodInfo = ((Func<DbContext, IEnumerable<object>, INavigationBase, CancellationToken, Task>)BulkLoadAsync<object>)
         .Method.GetGenericMethodDefinition();
 
-    public static async Task BulkLoadAsync(this DbContext dbContext, IEnumerable<object> entities, INavigationBase navigation)
+    public static async Task BulkLoadAsync(this DbContext dbContext, IEnumerable<object> entities, INavigationBase navigation, CancellationToken cancellationToken = default)
     {
         await (Task)_bulkLoadAsyncTMethodInfo.MakeGenericMethod(navigation.DeclaringEntityType.ClrType)
-            .Invoke(null, [dbContext, entities.ToArray(navigation.DeclaringEntityType.ClrType), navigation])!;
+            .Invoke(null, [dbContext, entities.ToArray(navigation.DeclaringEntityType.ClrType), navigation, cancellationToken])!;
     }
 
-    public static async Task BulkLoadAsync<TEntity>(this DbContext dbContext, IEnumerable<TEntity> entities, INavigationBase navigation)
+    public static async Task BulkLoadAsync<TEntity>(this DbContext dbContext, IEnumerable<TEntity> entities, INavigationBase navigation, CancellationToken cancellationToken = default)
         where TEntity : class
     {
         var entitiesToLoad = entities.Where(e =>
@@ -293,7 +293,7 @@ public static class ModelExtensions
                 .IgnoreAutoIncludes()
                 .Include(e => EF.Property<object>(e, navigation.Name))
                 .AsSingleQuery()
-                .LoadAsync();
+                .LoadAsync(cancellationToken);
         }
     }
 

@@ -20,19 +20,20 @@ public class EFCoreChangesProvider<TEntity, TChange>(
         .OfType<EFCoreObservedEntityType>()
         .ToArray();
 
-    public async Task<IReadOnlyDictionary<TEntity, TChange>> GetChangesAsync()
+    public async Task<IReadOnlyDictionary<TEntity, TChange>> GetChangesAsync(CancellationToken cancellationToken = default)
     {
         var changesToProcess = new EFCoreChangeset();
 
         foreach (var observedMember in _observedMembers)
-            await observedMember.CollectChangesAsync(dbContext, changesToProcess);
+            await observedMember.CollectChangesAsync(dbContext, changesToProcess, cancellationToken);
 
         foreach (var observedEntityType in _observedEntityTypes)
-            await observedEntityType.CollectChangesAsync(dbContext, changesToProcess);
+            await observedEntityType.CollectChangesAsync(dbContext, changesToProcess, cancellationToken);
 
         var input = new ComputedInput()
             .Set(dbContext)
-            .Set(changesToProcess);
+            .Set(changesToProcess)
+            .Set(cancellationToken);
 
         return await unboundChangesProvider.GetChangesAsync(input, _memory);
     }

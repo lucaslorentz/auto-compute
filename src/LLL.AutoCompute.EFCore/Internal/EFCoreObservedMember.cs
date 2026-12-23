@@ -68,6 +68,6 @@ public abstract class EFCoreObservedMember : IObservedMember
     protected abstract object? GetCurrentValue(ComputedInput input, object ent, Func<object> currentValueGetter);
     protected abstract object? GetOriginalValue(ComputedInput input, object ent, Func<object> currentValueGetter);
 
-    public abstract Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes);
-    public abstract Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes);
+    public abstract Task CollectChangesAsync(DbContext dbContext, EFCoreChangeset changes, CancellationToken cancellationToken);
+    public abstract Task CollectChangesAsync(EntityEntry entityEntry, EFCoreChangeset changes, CancellationToken cancellationToken);
 }
