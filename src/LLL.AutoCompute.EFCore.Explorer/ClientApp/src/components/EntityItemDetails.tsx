@@ -50,13 +50,12 @@ export function EntityItemDetails() {
 
   const computedProperties = entSchema.properties.filter((p) => p.computed);
   const wrong = computedProperties.filter((p) => entData.membersConsistency[p.name] !== true);
-  const hasInconsistencies = Object.values(entData.membersConsistency).some((v) => v !== true);
   const properties = entSchema.properties.filter((p) => !p.computed);
 
   return (
     <Stack padding={2} spacing={2}>
       <EntityHeader entity={entSchema.name} view="items" record={String(entData.id)} actions={
-        hasInconsistencies ? (
+        wrong.length ? (
           <Button color="error" variant="contained" startIcon={<AutoFixNormalIcon />}
             onClick={() => fixMutation.mutate({})} disabled={fixMutation.isLoading}>
             Fix all

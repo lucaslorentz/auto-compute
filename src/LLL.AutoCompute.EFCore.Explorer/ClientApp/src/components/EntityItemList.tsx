@@ -8,7 +8,7 @@ import { apiFetch } from "../api";
 import type { EntDetailsModel } from "../models";
 import { EntityHeader } from "./EntityHeader";
 import { LoadError } from "./LoadError";
-import { ColumnsMenu, InconsistentToggle, RecordsTable, recordsUrl, type RecordsQuery } from "./RecordsTable";
+import { ColumnsMenu, InconsistentToggle, RecordsTable, recordsUrl, explorerListPath, type RecordsQuery } from "./RecordsTable";
 
 export function EntityItemList() {
   const { name } = useParams();
@@ -49,9 +49,9 @@ export function EntityItemList() {
 
   return (
     <Stack padding={2} spacing={2}>
-      <EntityHeader entity={entSchemaQuery.data.name} view="items" actions={
+      <EntityHeader entity={entSchemaQuery.data.name} view="items" explorer={explorerListPath(name, query)} actions={
         <>
-          <InconsistentToggle entity={name} query={query} onChange={onChange} />
+          <InconsistentToggle labelled entity={name} query={query} onChange={onChange} />
           <ColumnsMenu entity={name} query={query} onChange={onChange}
             button={(open) => <Button startIcon={<ViewColumnIcon />} onClick={open}>Columns</Button>} />
         </>

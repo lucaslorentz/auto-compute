@@ -36,7 +36,7 @@ const lastInTab: Record<string, string> = {};
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { pathname, search } = useLocation();
   const [period, setPeriod] = usePeriod();
-  const tab = pathname === "/" ? pathname : "/entities";
+  const tab = pathname === "/" || pathname === "/records" ? pathname : "/entities";
 
   lastInTab[tab] = pathname + search;
   const to = (value: string) => (value === tab ? value : lastInTab[value] ?? value);
@@ -49,6 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Tabs value={tab} sx={{ minHeight: BAR_HEIGHT - 1, "& .MuiTab-root": { minHeight: BAR_HEIGHT - 1 } }}>
             <Tab label="Computeds" value="/" component={Link} to={to("/")} />
             <Tab label="Entities" value="/entities" component={Link} to={to("/entities")} />
+            <Tab label="Data explorer" value="/records" component={Link} to={to("/records")} />
           </Tabs>
           <Box flexGrow={1} />
           <PeriodButton period={period} onChange={setPeriod} />
