@@ -12,6 +12,9 @@ public interface IComputedChangesProvider
     /// <summary>The expression used to compute values.</summary>
     LambdaExpression Expression { get; }
 
+    /// <summary>The expression as it was declared, before the expression modifiers.</summary>
+    LambdaExpression RawExpression { get; }
+
     /// <summary>The entity context that tracks affected entities and their navigations.</summary>
     EntityContext EntityContext { get; }
 

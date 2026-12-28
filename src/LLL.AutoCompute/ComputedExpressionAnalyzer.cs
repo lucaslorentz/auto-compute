@@ -71,6 +71,7 @@ public class ComputedExpressionAnalyzer : IComputedExpressionAnalyzer
     {
         filterExpression ??= static x => true;
 
+        var rawExpression = computedExpression;
         computedExpression = (Expression<Func<TEntity, TValue>>)RunExpressionModifiers(computedExpression);
 
         var computedEntityContext = GetEntityContext(entityType, computedExpression);
@@ -82,6 +83,7 @@ public class ComputedExpressionAnalyzer : IComputedExpressionAnalyzer
 
         return new ComputedChangesProvider<TEntity, TValue, TChange>(
             computedExpression,
+            rawExpression,
             computedEntityContext,
             filterExpression.Compile(),
             filterEntityContext,
