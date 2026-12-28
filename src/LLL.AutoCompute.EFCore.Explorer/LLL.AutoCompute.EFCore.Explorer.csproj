@@ -52,6 +52,10 @@
           Condition="'$(TargetFramework)' != ''" />
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LLL.AutoCompute.EFCore.Explorer.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

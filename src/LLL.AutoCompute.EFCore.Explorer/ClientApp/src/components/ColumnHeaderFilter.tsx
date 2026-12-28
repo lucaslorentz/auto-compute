@@ -6,18 +6,15 @@ import {
   Box,
   Chip,
   Divider,
-  FormControlLabel,
   IconButton,
   ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
   Stack,
-  Switch,
   Tooltip,
   Typography,
 } from "@mui/material";
-import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import React, { useState } from "react";
 
 export function ColumnHeaderFilter({
@@ -29,11 +26,6 @@ export function ColumnHeaderFilter({
   sortBy,
   sortDescending,
   onSort,
-  isComputed,
-  isInconsistent,
-  onToggleInconsistent,
-  since,
-  onSinceChange,
   hideButton,
   onFilterMenuOpen,
   onFilterMenuClose,
@@ -47,18 +39,12 @@ export function ColumnHeaderFilter({
   sortBy?: string | null;
   sortDescending?: boolean;
   onSort?: (property: string | null, descending: boolean) => void;
-  isComputed?: boolean;
-  isInconsistent?: boolean;
-  onToggleInconsistent?: (val: boolean) => void;
-  since?: Date | null;
-  onSinceChange?: (date: Date | null) => void;
   hideButton?: boolean;
   onFilterMenuOpen?: () => void;
   onFilterMenuClose?: () => void;
   children?: React.ReactNode;
 }) {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const open = Boolean(anchorEl);
 
   const handleClick = (event: React.MouseEvent<HTMLElement>) => {
@@ -67,7 +53,6 @@ export function ColumnHeaderFilter({
   };
 
   const handleClose = () => {
-    if (datePickerOpen) return; // let the DatePicker close first
     setAnchorEl(null);
     onFilterMenuClose?.();
   };
@@ -161,37 +146,6 @@ export function ColumnHeaderFilter({
                 </ListItemIcon>
                 <ListItemText>Sort Descending</ListItemText>
               </MenuItem>
-            </>
-          )}
-
-          {isComputed && (
-            <>
-              <Divider />
-              <MenuItem>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      size="small"
-                      checked={isInconsistent || false}
-                      onChange={(e) => onToggleInconsistent?.(e.target.checked)}
-                    />
-                  }
-                  label="Only Inconsistent"
-                />
-              </MenuItem>
-              {isInconsistent && (
-                <Box sx={{ px: 2, py: 1 }}>
-                  <DatePicker
-                    label="Since"
-                    value={since ?? null}
-                    onChange={(val) => onSinceChange?.(val)}
-                    open={datePickerOpen}
-                    onOpen={() => setDatePickerOpen(true)}
-                    onClose={() => setDatePickerOpen(false)}
-                    slotProps={{ textField: { size: "small", fullWidth: true } }}
-                  />
-                </Box>
-              )}
             </>
           )}
 

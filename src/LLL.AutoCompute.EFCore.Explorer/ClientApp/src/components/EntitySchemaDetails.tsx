@@ -1,271 +1,156 @@
 import {
-  Breadcrumbs,
-  Chip,
-  Link,
-  Paper,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-  Button,
-  LinearProgress,
+  Chip, LinearProgress, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead,
+  TableRow, TextField, Typography,
 } from "@mui/material";
-import ListIcon from "@mui/icons-material/List";
-import React from "react";
+import { useState } from "react";
 import { useQuery } from "react-query";
-import { NavLink, useParams } from "react-router-dom";
+import { NavLink, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api";
-import type { EntDetailsModel } from "../models";
-import { Consistency } from "./Consistency";
-import { ComputedDependencies } from "./ComputedDependencies";
-import { ComputedExpression } from "./ComputedExpression";
-import { EntityContextGraph } from "./EntityContextGraph";
+import type { EntComputedModel, EntDetailsModel } from "../models";
+import { loadedOnly, resultKey } from "../results";
+import { colors, ComputedDrawer, ObserverDrawer, shortName, statusOf, useChecks } from "./checks";
+import { Reads } from "./ComputedTable";
+import { EntityHeader } from "./EntityHeader";
+import { LoadError } from "./LoadError";
+import { usePeriod } from "./Period";
 import { useScrollToAnchor } from "./useScrollToAnchor";
+
+interface Member {
+  name: string;
+  type: React.ReactNode;
+  tags: string[];
+  computed: EntComputedModel | null;
+}
+
+function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+  if (!count) return null;
+  return (
+    <Stack spacing={0.5}>
+      <Typography variant="h6">{title} <Typography component="span" color="text.secondary">({count})</Typography></Typography>
+      <TableContainer component={Paper}>
+        <Table size="small" sx={{ tableLayout: "fixed" }}>{children}</Table>
+      </TableContainer>
+    </Stack>
+  );
+}
 
 export function EntitySchemaDetails() {
   const { name } = useParams();
   useScrollToAnchor();
+  const schemaQuery = useQuery(["ents", name], () => apiFetch<EntDetailsModel>(`/ents/${name}`), { enabled: !!name, retry: false });
+  const schema = schemaQuery.data;
+  const [period] = usePeriod();
+  const { results } = useChecks(period);
+  const [filter, setFilter] = useState("");
+  // The computed open on the side lives in the URL: it survives a reload, can be shared, and back closes it
+  const [search, setSearch] = useSearchParams();
+  const member = search.get("member");
+  const open = (params: Record<string, string>) => setSearch(params);
+  const select = (name: string | null) => open(name ? { member: name } : {});
 
-  const entSchemaQuery = useQuery(["ents", name], {
-    async queryFn() {
-      return await apiFetch<EntDetailsModel>(`/ents/${name}`);
-    },
-    enabled: !!name,
-  });
+  if (schemaQuery.error) return <LoadError what={name!} error={schemaQuery.error} />;
+  if (!schema) return <LinearProgress />;
 
-  const entSchema = entSchemaQuery.data;
+  const visible = (m: Member) => m.name.toLowerCase().includes(filter.trim().toLowerCase());
 
-  if (!entSchema) return <LinearProgress />;
+  const properties: Member[] = schema.properties.map((p) => ({
+    name: p.name,
+    type: p.clrType,
+    tags: [p.isPrimaryKey && "PK", p.isShadow && "shadow"].filter(Boolean) as string[],
+    computed: p.computed,
+  }));
+  const navigations: Member[] = schema.navigations.map((n) => ({
+    name: n.name,
+    type: <Link component={NavLink} to={`/${encodeURIComponent(n.targetEntity)}/schema`} title={n.targetEntity}>{shortName(n.targetEntity)}</Link>,
+    tags: n.isCollection ? ["collection"] : [],
+    computed: n.computed,
+  }));
+
+  const nameCell = (m: Member, color?: string) => (
+    <TableCell width={300} sx={color ? { borderLeft: `4px solid ${color}` } : undefined}>
+      <Stack direction="row" spacing={0.5} alignItems="center">
+        <Typography variant="body2" fontWeight={color ? 700 : 400}>{m.name}</Typography>
+        {m.tags.map((t) => <Chip key={t} size="small" label={t} variant="outlined" />)}
+      </Stack>
+    </TableCell>
+  );
+  const typeCell = (m: Member) => (
+    <TableCell width={280}><Typography variant="body2" color="text.secondary">{m.type}</Typography></TableCell>
+  );
+  // The same widths in every table, so their columns line up; the last one takes what is left
+  const head = (...titles: string[]) => (
+    <TableHead>
+      <TableRow>{titles.map((t, i) => <TableCell key={t} width={i === titles.length - 1 ? undefined : [300, 280][i]}>{t}</TableCell>)}</TableRow>
+    </TableHead>
+  );
+
+  // The computeds are listed apart, whether they are properties or relationships
+  const computeds = [...properties, ...navigations].filter((m) => m.computed && visible(m));
+  const plain = (rows: Member[]) => rows.filter((m) => !m.computed && visible(m));
+  const members = (rows: Member[]) => (
+    <>
+      {head("Name", "Type")}
+      <TableBody>
+        {rows.map((m) => <TableRow key={m.name} id={m.name}>{nameCell(m)}{typeCell(m)}</TableRow>)}
+      </TableBody>
+    </>
+  );
+  const shownProperties = plain(properties);
+  const shownNavigations = plain(navigations);
 
   return (
-    <Stack padding={3} spacing={3}>
-      <Stack spacing={1}>
-        <Breadcrumbs aria-label="breadcrumb">
-          <Link component={NavLink} to="/" color="inherit">
-            Entities
-          </Link>
-        </Breadcrumbs>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
-          <Typography variant="h4">
-            {entSchema.name}
-          </Typography>
-          <Button
-            component={NavLink}
-            to={`/${encodeURIComponent(name!)}/items`}
-            startIcon={<ListIcon />}
-          >
-            View Items
-          </Button>
-        </Stack>
-      </Stack>
+    <Stack padding={2} spacing={2}>
+      <EntityHeader entity={schema.name} view="schema" />
+      <TextField size="small" label="Filter members" value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ width: 320 }} />
 
-      <details open>
-        <Typography component="summary" variant="h5" gutterBottom sx={{ cursor: 'pointer', mb: 2 }}>
-          Properties
-        </Typography>
-        <TableContainer component={Paper}>
-          <Table sx={{ lineBreak: "anywhere" }}>
-            <TableHead>
-              <TableRow>
-                <TableCell width="20%">Name</TableCell>
-                <TableCell width="25%">Type</TableCell>
-                <TableCell width={350}>Consistency (Since / Status)</TableCell>
-                <TableCell>Dependencies</TableCell>
-                <TableCell width="1%" align="center" sx={{ whiteSpace: "nowrap" }}>Actions</TableCell>
+      <Section title="Computeds" count={computeds.length}>
+        {head("Name", "Type", "Last check")}
+        <TableBody>
+          {computeds.map((m) => {
+            const status = statusOf(results[resultKey(schema.name, m.name)]);
+            return (
+              <TableRow key={m.name} id={m.name} hover sx={{ cursor: "pointer" }} onClick={() => select(m.name)}>
+                {nameCell(m, colors[status.state].main)}
+                {typeCell(m)}
+                <TableCell>
+                  <Typography variant="body2" color={colors[status.state].main} fontWeight={600}>
+                    {colors[status.state].icon} {status.detail}
+                  </Typography>
+                </TableCell>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {entSchema.properties.map((property) => (
-                <TableRow key={property.name} id={property.name}>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
-                      <Typography variant="body2" fontWeight={500}>
-                        {property.name}
-                      </Typography>
-                      {property.isPrimaryKey && (
-                        <Chip size="small" label="PK" color="info" variant="outlined" />
-                      )}
-                      {property.isShadow && (
-                        <Chip size="small" label="Shadow" variant="outlined" />
-                      )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" color="text.secondary">
-                      {property.clrType}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ p: 1 }}>
-                    {property.computed ? (
-                      <Consistency entityName={entSchema.name} memberName={property.name} />
-                    ) : (
-                      "-"
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {property.computed ? (
-                      <ComputedDependencies computed={property.computed} />
-                    ) : (
-                      "-"
-                    )}
-                  </TableCell>
-                  <TableCell align="center">
-                    {property.computed ? (
-                      <Stack direction="row" spacing={0.5} justifyContent="center">
-                        <ComputedExpression computed={property.computed} />
-                        <EntityContextGraph computed={property.computed} />
-                      </Stack>
-                    ) : (
-                      "-"
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </details>
+            );
+          })}
+        </TableBody>
+      </Section>
 
-      {entSchema.navigations.length > 0 && (
-        <details open>
-          <Typography component="summary" variant="h5" gutterBottom sx={{ cursor: 'pointer', mb: 2 }}>
-            Navigations
-          </Typography>
-          <TableContainer component={Paper}>
-            <Table sx={{ lineBreak: "anywhere" }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell width="20%">Name</TableCell>
-                  <TableCell width="25%">Target</TableCell>
-                  <TableCell width={350}>Consistency</TableCell>
-                  <TableCell>Dependencies</TableCell>
-                  <TableCell width="1%" align="center" sx={{ whiteSpace: "nowrap" }}>Actions</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {entSchema.navigations.map((nav) => (
-                  <TableRow key={nav.name} id={nav.name}>
-                    <TableCell>
-                      <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
-                        <Typography variant="body2" fontWeight={500}>
-                          {nav.name}
-                        </Typography>
-                        {nav.isCollection && (
-                          <Chip size="small" label="Collection" color="info" variant="outlined" />
-                        )}
-                      </Stack>
-                    </TableCell>
-                    <TableCell>
-                      <Link component={NavLink} to={`/${encodeURIComponent(nav.targetEntity)}/schema`} variant="caption">
-                        {nav.targetEntity}
-                      </Link>
-                    </TableCell>
-                    <TableCell sx={{ p: 1 }}>
-                      {nav.computed ? (
-                        <Consistency entityName={entSchema.name} memberName={nav.name} />
-                      ) : (
-                        "-"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {nav.computed ? (
-                        <ComputedDependencies computed={nav.computed} />
-                      ) : (
-                        "-"
-                      )}
-                    </TableCell>
-                    <TableCell align="center">
-                      {nav.computed ? (
-                        <Stack direction="row" spacing={0.5} justifyContent="center">
-                          <ComputedExpression computed={nav.computed} />
-                          <EntityContextGraph computed={nav.computed} />
-                        </Stack>
-                      ) : (
-                        "-"
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </details>
-      )}
+      <Section title="Observers" count={schema.observers.length}>
+        {head("Name", "Reads")}
+        <TableBody>
+          {schema.observers.map((o) => (
+            <TableRow key={o.name} id={o.name} hover sx={{ cursor: "pointer" }} onClick={() => open({ observer: o.name })}>
+              <TableCell sx={{ fontWeight: 600 }}>{o.name}</TableCell>
+              <TableCell><Reads reads={o.dependencies ?? []} statuses={new Map()} loaded={loadedOnly(o)} /></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Section>
 
-      {entSchema.methods.length > 0 && (
-        <details open>
-          <Typography component="summary" variant="h5" gutterBottom sx={{ cursor: 'pointer', mb: 2 }}>
-            Methods
-          </Typography>
-          <TableContainer component={Paper}>
-            <Table sx={{ lineBreak: "anywhere" }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell width="20%">Name</TableCell>
-                  <TableCell>Return Type</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {entSchema.methods.map((method) => (
-                  <TableRow key={method.name}>
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={500}>
-                        {method.name}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="caption" color="text.secondary">
-                        {method.clrType}
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </details>
-      )}
+      <Section title="Properties" count={shownProperties.length}>{members(shownProperties)}</Section>
+      <Section title="Relationships" count={shownNavigations.length}>{members(shownNavigations)}</Section>
 
-      {entSchema.observers.length > 0 && (
-        <details open>
-          <Typography component="summary" variant="h5" gutterBottom sx={{ cursor: 'pointer', mb: 2 }}>
-            Observers
-          </Typography>
-          <TableContainer component={Paper}>
-            <Table sx={{ lineBreak: "anywhere" }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell width="20%">Name</TableCell>
-                  <TableCell>Dependencies</TableCell>
-                  <TableCell width="1%" align="center" sx={{ whiteSpace: "nowrap" }}>Actions</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {entSchema.observers.map((observer, i) => (
-                  <TableRow key={i} id={observer.name}>
-                    <TableCell sx={{ fontWeight: 500 }}>
-                      {observer.name}
-                    </TableCell>
-                    <TableCell>
-                      <ComputedDependencies computed={observer} />
-                    </TableCell>
-                    <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center">
-                        <ComputedExpression computed={observer} />
-                        <EntityContextGraph computed={observer} />
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </details>
-      )}
+      <Section title="Methods" count={schema.methods.length}>
+        <TableBody>
+          {schema.methods.map((method) => (
+            <TableRow key={method.name}>
+              <TableCell width={300}>{method.name}</TableCell>
+              <TableCell><Typography variant="body2" color="text.secondary">{method.clrType}</Typography></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Section>
+
+      <ObserverDrawer observer={schema.observers.find((o) => o.name === search.get("observer")) ?? null} onClose={() => open({})} />
+      <ComputedDrawer computed={[...properties, ...navigations].find((m) => m.name === member)?.computed ?? null} period={period} onClose={() => select(null)} />
     </Stack>
   );
 }

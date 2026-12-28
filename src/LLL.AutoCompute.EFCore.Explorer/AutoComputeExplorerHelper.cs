@@ -8,8 +8,8 @@ using System.Text.Json.Serialization;
 using LLL.AutoCompute.EFCore.Explorer.Models;
 using LLL.AutoCompute.EFCore.Internal;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
-using LLL.AutoCompute.EntityContexts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace LLL.AutoCompute.EFCore.Explorer;
@@ -118,6 +118,15 @@ public static class AutoComputeExplorerHelper
             : null;
     }
 
+    // The resolvers the model is built with also know the body of a member
+    private static Func<MemberInfo, Type, LambdaExpression?> MemberBody(DbContext dbContext)
+    {
+        var extension = dbContext.GetService<IDbContextOptions>().FindExtension<ComputedOptionsExtension>();
+        IExpressionResolver[] resolvers = [StaticMemberExpressionResolver.Instance, .. extension?.ExpressionResolvers ?? []];
+
+        return (member, type) => resolvers.Select(r => r.Resolve(member, type)).FirstOrDefault(body => body is not null);
+    }
+
     public static async Task<EntComputedModel> MapComputed(
         ComputedMember computed,
         DbContext dbContext)
@@ -136,7 +145,11 @@ public static class AutoComputeExplorerHelper
             Name = computed.ToDebugString(),
             Entity = computed.EntityType.Name,
             Member = computed.Property.Name,
-            Expression = computed.ChangesProvider.Expression.ToString(),
+            Expression = CSharpWriter.Write(computed.ChangesProvider.Expression),
+            RawExpression = ExpressionText.Describe(
+                computed.ChangesProvider.RawExpression,
+                [.. dbContext.Model.GetAllComputedMembers()],
+                MemberBody(dbContext)),
             Dependencies = computed.ObservedMembers
                 .Select(MapObservedMember)
                 .OrderBy(m => m.EntityName)
@@ -152,7 +165,6 @@ public static class AutoComputeExplorerHelper
                 .OrderBy(m => m.EntityName)
                 .ThenBy(m => m.MemberName)
                 .ToArray(),
-            EntityContextGraph = ToFlowGraph(computed.ChangesProvider.EntityContext),
         };
     }
 
@@ -171,7 +183,7 @@ public static class AutoComputeExplorerHelper
         {
             Name = computed.Name,
             Entity = entityName,
-            Expression = computed.ChangesProvider.Expression.ToString(),
+            Expression = CSharpWriter.Write(computed.ChangesProvider.Expression),
             Dependencies = computed.ObservedMembers
                 .Select(MapObservedMember)
                 .OrderBy(m => m.EntityName)
@@ -187,7 +199,6 @@ public static class AutoComputeExplorerHelper
                 .OrderBy(m => m.EntityName)
                 .ThenBy(m => m.MemberName)
                 .ToArray(),
-            EntityContextGraph = ToFlowGraph(computed.ChangesProvider.EntityContext)
         };
     }
 
@@ -196,96 +207,8 @@ public static class AutoComputeExplorerHelper
         return new EntObservedMemberModel
         {
             EntityName = observedMember.Member.DeclaringType.ContainingEntityType.Name,
-            MemberName = observedMember.Member.Name
-        };
-    }
-
-    public static FlowGraphModel ToFlowGraph(EntityContext entityContext)
-    {
-        var model = new FlowGraphModel
-        {
-            Nodes = [],
-            Edges = []
-        };
-
-        AddToFlowGraph(model, entityContext, []);
-
-        return model;
-    }
-
-    public static void AddToFlowGraph(FlowGraphModel model, EntityContext entityContext, HashSet<string> added)
-    {
-        var identifier = entityContext.Id.ToString();
-
-        if (!added.Add(identifier))
-            return;
-
-        var nodeDetails = GetNodeDetails(entityContext);
-
-        model.Nodes.Add(new FlowNodeModel
-        {
-            Id = identifier,
-            Type = "dependency",
-            Data = new FlowNodeDataModel
-            {
-                Label = entityContext.GetType().Name,
-                EntityType = entityContext.EntityType.Name,
-                Expression = nodeDetails,
-                IsTrackingChanges = entityContext.IsTrackingChanges,
-                PropagationTarget = entityContext.PropagationTarget.ToString(),
-                CanResolveLoadedEntities = entityContext.CanResolveLoadedEntities,
-                Observing = entityContext.ObservedMembers.Select(m => m.Name).ToList()
-            }
-        });
-
-        foreach (var child in entityContext.ChildContexts)
-        {
-            AddToFlowGraph(model, child, added);
-
-            if (added.Add($"{identifier}->{child.Id}"))
-            {
-                model.Edges.Add(new FlowEdgeModel
-                {
-                    Id = $"{identifier}->{child.Id}",
-                    Source = identifier,
-                    Target = child.Id.ToString(),
-                    Label = GetNodeDetails(child)
-                });
-            }
-        }
-
-        if (entityContext is CompositeEntityContext c)
-        {
-            foreach (var parent in c.Parents)
-            {
-                AddToFlowGraph(model, parent, added);
-
-                if (added.Add($"{parent.Id}->{identifier}"))
-                {
-                    model.Edges.Add(new FlowEdgeModel
-                    {
-                        Id = $"{parent.Id}->{identifier}",
-                        Source = parent.Id.ToString(),
-                        Target = identifier,
-                        Label = GetNodeDetails(entityContext)
-                    });
-                }
-            }
-        }
-    }
-
-    public static string GetNodeDetails(EntityContext entityContext)
-    {
-        return entityContext.Expression switch
-        {
-            MemberExpression memberExp => $".{memberExp.Member.Name}",
-            MethodCallExpression methodExp => methodExp.Method.DeclaringType is null
-                || !methodExp.Method.IsStatic
-                || methodExp.Method.IsDefined(typeof(ExtensionAttribute), true)
-                ? $".{methodExp.Method.Name}()"
-                : $"{methodExp.Method.DeclaringType?.Name}.{methodExp.Method.Name}()",
-            ParameterExpression paramExp => $"Param {paramExp.Name}",
-            _ => $"{entityContext.Expression.NodeType}"
+            MemberName = observedMember.Member.Name,
+            IsNavigation = observedMember.Member is INavigationBase
         };
     }
 
@@ -304,6 +227,42 @@ public static class AutoComputeExplorerHelper
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, value?.GetType() ?? typeof(object), _jsonOptions);
         return JsonSerializer.Deserialize<JsonElement>(bytes);
+    }
+
+    /// <summary>Recomputes a member of one record in memory, after loading what it reads through relationships.</summary>
+    internal static async Task<(bool Consistent, object? Computed, string? Error)> CheckInMemory(
+        DbContext dbContext, object entity, ComputedMember computedMember, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await computedMember.LoadDependenciesAsync(dbContext, [entity], cancellationToken);
+
+            var name = $"{computedMember.EntityType.Name}.{computedMember.Property.Name}";
+            var compute = _compiledComputedsCache.GetOrAdd(name, _ => computedMember.ChangesProvider.Expression.Compile());
+            var isConsistent = _compiledConsistencyCheckersCache.GetOrAdd(name, _ => computedMember.GetIsMemberConsistentLambda(dbContext).Compile());
+
+            // A navigation has no single value to show
+            var computed = computedMember.Property is IProperty ? compute.DynamicInvoke(entity) : null;
+
+            return (isConsistent.DynamicInvoke(entity) is true, computed, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (false, null, ex.GetBaseException().Message);
+        }
+    }
+
+    /// <summary>The record with this id, as written in a URL. Null when there is none, or its key is composite.</summary>
+    internal static async Task<object?> FindAsync(
+        DbContext dbContext, IEntityType entityType, string id, CancellationToken cancellationToken = default)
+    {
+        if (entityType.FindPrimaryKey()?.Properties is not [var key])
+            return null;
+
+        // Unlike Convert.ChangeType, this reads ids such as Guids
+        var type = Nullable.GetUnderlyingType(key.ClrType) ?? key.ClrType;
+        var typedId = System.ComponentModel.TypeDescriptor.GetConverter(type).ConvertFromInvariantString(id);
+        return await dbContext.FindAsync(entityType.ClrType, [typedId], cancellationToken);
     }
 
     public static async Task<EntDataModel> EntityToModel(
@@ -334,34 +293,9 @@ public static class AutoComputeExplorerHelper
                 var computedMember = property.GetComputedMember();
                 if (computedMember is not null)
                 {
-                    var cacheKey = $"{entityType.Name}.{property.Name}";
-                    var compiled = _compiledComputedsCache.GetOrAdd(cacheKey, _ =>
-                    {
-                        var lambda = computedMember.ChangesProvider.Expression;
-                        return lambda.Compile();
-                    });
-                    try
-                    {
-                        model.ComputedValues[property.Name] = SerializeValue(compiled.DynamicInvoke(entity));
-                    }
-                    catch (Exception ex)
-                    {
-                        model.ComputedValues[property.Name] = SerializeValue($"Error computing: {ex.Message}");
-                    }
-
-                    var isConsistentLambda = _compiledConsistencyCheckersCache.GetOrAdd(cacheKey, _ =>
-                    {
-                        var lambda = computedMember.GetIsMemberConsistentLambda(dbContext);
-                        return lambda.Compile();
-                    });
-                    try
-                    {
-                        model.MembersConsistency[property.Name] = SerializeValue(isConsistentLambda.DynamicInvoke(entity) is true);
-                    }
-                    catch (Exception ex)
-                    {
-                        model.MembersConsistency[property.Name] = SerializeValue($"Error checking consistency: {ex.Message}");
-                    }
+                    var check = await CheckInMemory(dbContext, entity, computedMember);
+                    model.ComputedValues[property.Name] = SerializeValue(check.Error ?? check.Computed);
+                    model.MembersConsistency[property.Name] = SerializeValue((object?)check.Error ?? check.Consistent);
                 }
             }
         }
@@ -436,11 +370,24 @@ public static class AutoComputeExplorerHelper
         string? search,
         string? sortBy,
         bool sortDescending,
-        Func<MethodInfo, bool> methodFilter)
+        Func<MethodInfo, bool> methodFilter,
+        Func<object, EntDataModel, Task>? enrich = null)
     {
         var method = typeof(AutoComputeExplorerHelper).GetMethod(nameof(GetPaginatedListInternal), BindingFlags.NonPublic | BindingFlags.Static)!;
         var genericMethod = method.MakeGenericMethod(entityType.ClrType);
-        return await (Task<EntListModel>)genericMethod.Invoke(null, [dbContext, entityType, query, pageToken, pageSize, include, filters, search, sortBy, sortDescending, methodFilter])!;
+        return await (Task<EntListModel>)genericMethod.Invoke(null, [dbContext, entityType, query, pageToken, pageSize, include, filters, search, sortBy, sortDescending, methodFilter, enrich])!;
+    }
+
+    private static MethodCallExpression PropertyOf(ParameterExpression entity, IReadOnlyProperty property) =>
+        Expression.Call(typeof(EF), nameof(EF.Property), [property.ClrType], entity, Expression.Constant(property.Name));
+
+    private static IQueryable<T> Order<T>(IQueryable<T> query, ParameterExpression entity, IReadOnlyProperty property, bool descending, bool then)
+    {
+        var method = (then ? nameof(Queryable.ThenBy) : nameof(Queryable.OrderBy)) + (descending ? "Descending" : "");
+        var lambda = Expression.Lambda(PropertyOf(entity, property), entity);
+
+        return query.Provider.CreateQuery<T>(Expression.Call(typeof(Queryable), method,
+            [typeof(T), property.ClrType], query.Expression, Expression.Quote(lambda)));
     }
 
     private static async Task<EntListModel> GetPaginatedListInternal<T>(
@@ -454,10 +401,12 @@ public static class AutoComputeExplorerHelper
         string? search,
         string? sortBy,
         bool sortDescending,
-        Func<MethodInfo, bool> methodFilter)
+        Func<MethodInfo, bool> methodFilter,
+        Func<object, EntDataModel, Task>? enrich)
         where T : class
     {
-        var typedQuery = query.OfType<T>();
+        // Tracked even where queries are not by default: related data is loaded into the listed records
+        var typedQuery = query.OfType<T>().AsTracking();
 
         var parameter = Expression.Parameter(typeof(T), "x");
 
@@ -480,21 +429,26 @@ public static class AutoComputeExplorerHelper
                     searchExpression = Expression.OrElse(searchExpression, containsCall);
             }
 
+            // Typing an id finds that record too
+            if (entityType.FindPrimaryKey()?.Properties is [var key] && key.ClrType != typeof(string))
+            {
+                var converter = System.ComponentModel.TypeDescriptor.GetConverter(key.ClrType);
+                if (converter.CanConvertFrom(typeof(string)) && converter.IsValid(search))
+                {
+                    var keyEquals = Expression.Equal(
+                        Expression.Call(typeof(EF), nameof(EF.Property), [key.ClrType], parameter, Expression.Constant(key.Name)),
+                        Expression.Constant(converter.ConvertFromInvariantString(search), key.ClrType));
+
+                    searchExpression = searchExpression == null ? keyEquals : Expression.OrElse(searchExpression, keyEquals);
+                }
+            }
+
             if (searchExpression != null)
             {
                 var searchLambda = Expression.Lambda<Func<T, bool>>(searchExpression, parameter);
                 typedQuery = typedQuery.Where(searchLambda);
             }
         }
-
-        var keyPropertyMetadata = entityType.FindPrimaryKey()?.Properties.First();
-        var keyPropertyName = keyPropertyMetadata?.Name ?? "Id";
-        var keyPropertyType = keyPropertyMetadata?.ClrType ?? typeof(object);
-
-        var efPropertyMethod = typeof(EF).GetMethods()
-            .Single(m => m.Name == nameof(EF.Property) && m.IsGenericMethod && m.GetParameters().Length == 2)
-            .MakeGenericMethod(keyPropertyType);
-        var efPropertyCall = Expression.Call(null, efPropertyMethod, parameter, Expression.Constant(keyPropertyName));
 
         foreach (var filter in filters)
         {
@@ -581,31 +535,36 @@ public static class AutoComputeExplorerHelper
             }
         }
 
-        if (!string.IsNullOrEmpty(pageToken))
+        var keys = entityType.FindPrimaryKey()!.Properties;
+        var sortProperty = string.IsNullOrEmpty(sortBy) ? null : entityType.FindProperty(sortBy);
+
+        // In the order of a numeric key, the last key of a page says where the next one starts.
+        // In any other order it says nothing about what was already shown, so the rows are counted instead
+        var byKey = keys is [var only] && (sortProperty is null || sortProperty == only)
+            && (only.ClrType == typeof(int) || only.ClrType == typeof(long) || only.ClrType == typeof(short));
+        var offset = 0;
+        IQueryable<T> orderedQuery;
+
+        if (byKey)
         {
-            var tokenValue = Convert.ChangeType(pageToken, keyPropertyType);
-            var constant = Expression.Constant(tokenValue, keyPropertyType);
-            var body = Expression.GreaterThan(efPropertyCall, constant);
-            var whereLambda = Expression.Lambda<Func<T, bool>>(body, parameter);
-            typedQuery = typedQuery.Where(whereLambda);
+            if (!string.IsNullOrEmpty(pageToken))
+            {
+                var lastKey = Expression.Constant(Convert.ChangeType(pageToken, keys[0].ClrType), keys[0].ClrType);
+                var property = PropertyOf(parameter, keys[0]);
+                var after = sortDescending ? Expression.LessThan(property, lastKey) : Expression.GreaterThan(property, lastKey);
+                typedQuery = typedQuery.Where(Expression.Lambda<Func<T, bool>>(after, parameter));
+            }
+            orderedQuery = Order(typedQuery, parameter, keys[0], sortDescending, then: false);
         }
-
-        var sortProperty = !string.IsNullOrEmpty(sortBy) ? (entityType.FindProperty(sortBy) ?? entityType.FindPrimaryKey()?.Properties.First()) : entityType.FindPrimaryKey()?.Properties.First();
-        var sortPropertyName = sortProperty?.Name ?? keyPropertyName;
-        var sortPropertyType = sortProperty?.ClrType ?? keyPropertyType;
-
-        var sortEfPropertyMethod = typeof(EF).GetMethods()
-            .Single(m => m.Name == nameof(EF.Property) && m.IsGenericMethod && m.GetParameters().Length == 2)
-            .MakeGenericMethod(sortPropertyType);
-        var sortPropertyCall = Expression.Call(null, sortEfPropertyMethod, parameter, Expression.Constant(sortPropertyName));
-
-        var orderByMethodName = sortDescending ? nameof(Queryable.OrderByDescending) : nameof(Queryable.OrderBy);
-        var orderByMethod = typeof(Queryable).GetMethods()
-            .Single(m => m.Name == orderByMethodName && m.IsGenericMethodDefinition && m.GetParameters().Length == 2)
-            .MakeGenericMethod(typeof(T), sortPropertyType);
-
-        var orderByLambda = Expression.Lambda(sortPropertyCall, parameter);
-        var orderedQuery = (IQueryable<T>)orderByMethod.Invoke(null, [typedQuery, orderByLambda])!;
+        else
+        {
+            offset = string.IsNullOrEmpty(pageToken) ? 0 : int.Parse(pageToken);
+            orderedQuery = sortProperty is null ? typedQuery : Order(typedQuery, parameter, sortProperty, sortDescending, then: false);
+            // Rows with the same value need a fixed order among themselves, or a page could repeat them
+            for (var i = 0; i < keys.Count; i++)
+                orderedQuery = Order(orderedQuery, parameter, keys[i], descending: false, then: i > 0 || sortProperty is not null);
+            orderedQuery = orderedQuery.Skip(offset);
+        }
 
         var items = await orderedQuery.Take(pageSize + 1).ToListAsync();
 
@@ -617,14 +576,19 @@ public static class AutoComputeExplorerHelper
 
         var entitiesModels = new List<EntDataModel>();
         foreach (var e in items)
-            entitiesModels.Add(await EntityToModel(dbContext, e, parsedInclude, methodFilter));
+        {
+            var model = await EntityToModel(dbContext, e, parsedInclude, methodFilter);
+            if (enrich is not null)
+                await enrich(e, model);
+            entitiesModels.Add(model);
+        }
 
         string? nextPageToken = null;
-        if (hasNextPage && items.Count > 0)
+        if (hasNextPage)
         {
-            var lastItem = items.Last();
-            var lastId = dbContext.Entry(lastItem).Property(keyPropertyName).CurrentValue;
-            nextPageToken = lastId?.ToString();
+            nextPageToken = byKey
+                ? dbContext.Entry(items[^1]).Property(keys[0].Name).CurrentValue?.ToString()
+                : (offset + pageSize).ToString();
         }
 
         return new EntListModel

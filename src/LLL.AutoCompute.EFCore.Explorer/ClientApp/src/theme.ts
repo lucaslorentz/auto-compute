@@ -80,7 +80,9 @@ export const theme = createTheme({
       },
       styleOverrides: {
         root: {
-          borderRadius: 0,
+          borderRadius: 6,
+          whiteSpace: "nowrap",
+          flexShrink: 0,
         },
       },
     },
@@ -95,7 +97,7 @@ export const theme = createTheme({
       },
       styleOverrides: {
         root: {
-          borderRadius: 0,
+          borderRadius: 6,
         },
       },
     },
@@ -131,7 +133,7 @@ export const theme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          borderRadius: 0,
+          borderRadius: 6,
         },
         adornedStart: {
           paddingLeft: 12,

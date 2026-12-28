@@ -18,8 +18,8 @@
     "@xyflow/react": "^12.0.0",
     "dagre": "^0.8.5",
     "date-fns": "^3.6.0",
-    "html-to-image": "^1.11.0",
     "nuqs": "^2.8.8",
+    "prismjs": "^1.30.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-query": "^3.39.0",
@@ -28,6 +28,7 @@
   "devDependencies": {
     "@types/dagre": "^0.7.52",
     "@types/node": "^25.2.3",
+    "@types/prismjs": "^1.26.6",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@vitejs/plugin-basic-ssl": "^1.1.0",
