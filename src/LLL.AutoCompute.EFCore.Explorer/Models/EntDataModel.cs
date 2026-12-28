@@ -10,4 +10,7 @@ public class EntDataModel
     public Dictionary<string, JsonElement> ComputedValues { get; set; } = [];
     public Dictionary<string, JsonElement> MethodValues { get; set; } = [];
     public Dictionary<string, JsonElement> MembersConsistency { get; set; } = [];
+    // Only when the rows were checked: the computeds that are wrong, and how many could not be checked
+    public string[]? Wrong { get; set; }
+    public int Failed { get; set; }
 }

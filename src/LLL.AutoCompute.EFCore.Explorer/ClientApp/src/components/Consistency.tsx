@@ -1,144 +1,244 @@
+import { toRange, type Period } from "./Period";
 import { DatePicker } from "@mui/x-date-pickers";
-import { Stack, Typography, CircularProgress, IconButton, Link, Box, Tooltip } from "@mui/material";
+import {
+  Stack, Typography, CircularProgress, IconButton, Box, Tooltip, LinearProgress, Button,
+} from "@mui/material";
 import AutoFixNormalIcon from "@mui/icons-material/AutoFixNormal";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import PauseIcon from "@mui/icons-material/Pause";
+import StopIcon from "@mui/icons-material/Stop";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import { CheckCircle, Warning } from "@mui/icons-material";
-import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "react-query";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { apiFetch, apiPost } from "../api";
-import type { ConsistencyModel } from "../models";
+import { apiPost } from "../api";
+import type { ConsistencyFixPageModel } from "../models";
 import { formatNumber } from "../utils";
+import { checkOf, discardCheck, PAGE_SIZE, pauseCheck, resultKey, runCheck, useCheckStore } from "../results";
 
 export function Consistency({
   entityName,
   memberName,
+  period,
 }: {
   entityName: string;
   memberName: string;
+  period: Period;
 }) {
-  const oneMonthAgo = new Date();
-  oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-  const [since, setSince] = useState<Date | null>(oneMonthAgo);
-  const queryClient = useQueryClient();
+  // The page's period applies unless this computed was given its own
+  const [override, setOverride] = useState<Period | null>(null);
+  const { since } = override ?? period;
+  const [fixing, setFixing] = useState(false);
   const navigate = useNavigate();
 
-  const consistencyQuery = useQuery(
-    ["ents", entityName, "members", memberName, "consistency", since?.toISOString()],
-    () => apiFetch<ConsistencyModel>(`/ents/${entityName}/members/${memberName}/consistency?since=${since?.toISOString() || ""}`),
-    { enabled: !!entityName && !!memberName, retry: false }
-  );
+  const key = resultKey(entityName, memberName);
+  const base = `/ents/${entityName}/members/${memberName}/consistency`;
+  const rangeBody = toRange({ since });
+  // Nothing is checked until asked for, but the last check of the same period is shown again
+  const run = checkOf(useCheckStore(), key, since?.toISOString());
 
-  const fixMutation = useMutation(
-    () => apiPost(`/ents/${entityName}/members/${memberName}/consistency/fix?since=${since?.toISOString() || ""}`),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries(["ents", entityName, "members", memberName, "consistency"]);
-      },
-    }
-  );
+  const check = (resume?: boolean) => void runCheck(key,
+    { entity: entityName, member: memberName, since: since?.toISOString(), shared: !override, resume });
+  const start = () => check();
 
-  const consistency = consistencyQuery.data;
-  const isHealthy = consistency && consistency.consistencyPercentage === 100;
-
+  const percentage = run && run.checked > 0 ? (100 * (run.checked - run.inconsistent)) / run.checked : 100;
+  const isHealthy = run?.status === "done" && run.inconsistent === 0;
   const handleNavigateToInconsistent = () => {
-    const parts = [
-      `include=Id,ToString(),${memberName}`,
-      `inconsistentMember=${memberName}`,
-    ];
+    const parts = [`include=Id,ToString()`, `inconsistentMember=${memberName}`];
     if (since) parts.push(`since=${since.toISOString().slice(0, 10)}`);
     navigate({ pathname: `/${entityName}/items`, search: `?${parts.join("&")}` });
   };
 
+  const showBar = run?.status === "running" || run?.status === "paused";
+
   return (
-    <Stack direction="row" spacing={1} alignItems="center">
-      <Box sx={{ width: 140 }}>
-        <DatePicker
-          value={since}
-          onChange={(val) => setSince(val)}
+    <Stack spacing={0.5}>
+      <Stack direction="row" spacing={1} alignItems="center">
+        {/* Shows the page's period, greyed, until this computed is given its own */}
+        <DatePicker label="Records from" value={override ? override.since : period.since} disabled={fixing}
+          onChange={(date) => {
+            if (!date) setOverride(null);
+            else if (!isNaN(date.getTime())) setOverride({ since: date });
+          }}
           slotProps={{
+            field: { clearable: !!override, onClear: () => setOverride(null) },
             textField: {
               size: "small",
-              sx: { width: "100%" },
+              title: override ? "Used only for this computed" : "The page's period. Change it to use another one only here",
+              sx: {
+                width: 160,
+                "& .MuiInputBase-root": { height: 32, pr: 1.5 },
+                "& .MuiIconButton-root": { p: 0.25 },
+                ...(!override && { "& .MuiInputBase-input": { color: "text.secondary" } }),
+              },
             },
-          }}
-        />
-      </Box>
+          }} />
 
-      <Box sx={{ flexGrow: 1, position: 'relative' }}>
-        {fixMutation.isLoading ? (
-          <Box sx={{ py: 1, textAlign: 'center' }}>
-            <Typography variant="caption" color="text.secondary">FIXING...</Typography>
-          </Box>
-        ) : consistencyQuery.isLoading ? (
-          <Box sx={{ py: 1, textAlign: 'center' }}>
-            <CircularProgress size={16} />
-          </Box>
-        ) : consistencyQuery.isError ? (
-          <Box sx={{ py: 1, textAlign: 'center' }}>
-            <Typography variant="caption" color="error" display="block">ERROR</Typography>
-            <Link
-              component="button"
-              sx={{ fontSize: "0.65rem" }}
-              onClick={() => consistencyQuery.refetch()}
-            >
-              Retry
-            </Link>
-          </Box>
-        ) : consistency ? (
-          <Stack direction="row" alignItems="center" spacing={0.5}>
-            <Tooltip title={isHealthy ? "All records are consistent" : `${formatNumber(consistency.inconsistentCount, 0)} inconsistent records — click to view`} arrow>
-              <Box
-                onClick={isHealthy ? undefined : handleNavigateToInconsistent}
-                sx={{
-                  py: 0.75,
-                  px: 1,
-                  borderRadius: 2,
-                  bgcolor: isHealthy ? "success.main" : "error.main",
-                  flexGrow: 1,
-                  display: 'flex',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'flex-start',
-                  gap: 0.75,
-                  ...(!isHealthy && {
-                    cursor: 'pointer',
-                    '&:hover': { opacity: 0.85 },
-                  }),
-                }}
+        <Box sx={{ flexGrow: 1, position: "relative" }}>
+          {!run ? (
+            <Tooltip arrow title="Compare the stored values with the computed ones in the period. Changes nothing.">
+              <span><Button size="small" variant="outlined" startIcon={<PlayArrowIcon />} onClick={start} sx={{ textTransform: "none", height: 32 }}>
+                Check records
+              </Button></span>
+            </Tooltip>
+          ) : (
+            <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Tooltip
+                title={run.status !== "done" ? "Checking…" : isHealthy
+                  ? "All records are consistent"
+                  : `${formatNumber(run.inconsistent, 0)} inconsistent records — click to view`}
+                arrow
               >
-                {isHealthy ? <CheckCircle sx={{ fontSize: 22, color: 'white' }} /> : <Warning sx={{ fontSize: 22, color: 'white' }} />}
-                <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <Typography
-                    variant="caption"
-                    component="div"
-                    sx={{
-                      fontWeight: "bold",
-                      color: 'white',
-                      fontSize: "0.75rem",
-                      lineHeight: 1.1,
-                    }}
-                  >
-                    {formatNumber(consistency.consistencyPercentage, 0)}%
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'white', fontSize: '0.7rem', fontWeight: 500, lineHeight: 1.1 }}>
-                    ({formatNumber(consistency.consistentCount, 0)}/{formatNumber(consistency.totalCount, 0)})
+                <Box
+                  onClick={run.status === "done" && !isHealthy ? handleNavigateToInconsistent : undefined}
+                  sx={{
+                    py: 0.75, px: 1.5, borderRadius: 2, flexGrow: 0,
+                    bgcolor: run.status === "error" ? "error.dark"
+                      : run.status !== "done" ? (run.inconsistent > 0 ? "warning.main" : "info.main")
+                      : isHealthy ? "success.main" : "error.main",
+                    display: "flex", alignItems: "center", gap: 0.75,
+                    ...(run.status === "done" && !isHealthy && { cursor: "pointer", "&:hover": { opacity: 0.85 } }),
+                  }}
+                >
+                  {run.status === "running" ? <CircularProgress size={20} sx={{ color: "white" }} />
+                    : isHealthy ? <CheckCircle sx={{ fontSize: 22, color: "white" }} />
+                    : <Warning sx={{ fontSize: 22, color: "white" }} />}
+                  <Typography variant="caption" sx={{ fontWeight: "bold", color: "white", fontSize: "0.8rem", whiteSpace: "nowrap" }}>
+                    {formatNumber(percentage, 2)}%
                   </Typography>
                 </Box>
-              </Box>
-            </Tooltip>
-            {!isHealthy && (
-              <IconButton
-                size="small"
-                onClick={() => fixMutation.mutate()}
-                disabled={fixMutation.isLoading}
-                title="Fix inconsistencies"
-              >
-                <AutoFixNormalIcon sx={{ fontSize: 16 }} />
-              </IconButton>
-            )}
-          </Stack>
-        ) : null}
-      </Box>
+              </Tooltip>
+
+              {run.status === "running" && (
+                <Tooltip arrow title="Pause the check">
+                  <span><IconButton size="small" onClick={() => pauseCheck(key)}>
+                    <PauseIcon sx={{ fontSize: 18 }} />
+                  </IconButton></span>
+                </Tooltip>
+              )}
+              {(run.status === "paused" || run.status === "error") && (
+                <Tooltip arrow title="Resume the check where it stopped">
+                  <span><IconButton size="small" onClick={() => check(true)}>
+                    <PlayArrowIcon sx={{ fontSize: 18 }} />
+                  </IconButton></span>
+                </Tooltip>
+              )}
+              {showBar && (
+                <Tooltip arrow title="Cancel and discard this check">
+                  <span><IconButton size="small" onClick={() => discardCheck(key)}>
+                    <StopIcon sx={{ fontSize: 18 }} />
+                  </IconButton></span>
+                </Tooltip>
+              )}
+              {(run.status === "done" || run.status === "error") && (
+                <Tooltip arrow title="Check again">
+                  <span><IconButton size="small" onClick={start} disabled={fixing}>
+                    <RefreshIcon sx={{ fontSize: 16 }} />
+                  </IconButton></span>
+                </Tooltip>
+              )}
+            </Stack>
+          )}
+        </Box>
+      </Stack>
+
+      {run?.status === "running" && <LinearProgress sx={{ height: 6, borderRadius: 3 }} />}
+      {run && (
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+          {formatNumber(run.checked, 0)} checked
+          {" · "}
+          <Box component="span" sx={{ color: run.inconsistent > 0 ? "error.main" : "success.main", fontWeight: 600 }}>
+            {formatNumber(run.inconsistent, 0)} inconsistent
+          </Box>
+          {run.status === "paused" ? " · paused" : ""}
+          {run.status === "done" && run.at ? ` · ${new Date(run.at).toLocaleString()}` : ""}
+        </Typography>
+      )}
+      {run?.status === "error" && <Typography variant="caption" color="error">{run.error}</Typography>}
+
+      {run && run.inconsistent > 0 && run.status !== "running" && (
+        // Another period is another set of records, so it starts over
+        <Fix key={`${base} ${since?.getTime()}`} base={base} rangeBody={rangeBody}
+          // A check that stopped halfway does not know how many there are
+          expected={run.status === "done" ? run.inconsistent : undefined}
+          onBusy={setFixing} onDone={start} />
+      )}
+    </Stack>
+  );
+}
+
+// Recalculates and saves the wrong records, a batch at a time
+function Fix({
+  base, rangeBody, expected, onBusy, onDone,
+}: {
+  base: string;
+  rangeBody: { since?: string };
+  expected?: number;
+  onBusy: (busy: boolean) => void;
+  onDone: () => void;
+}) {
+  const [status, setStatus] = useState<"idle" | "running" | "paused" | "error">("idle");
+  const [fixed, setFixed] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const pageTokenRef = useRef<string | null>(null);
+  const stopRef = useRef(false);
+
+  // Nor keep saving once the button is gone
+  useEffect(() => () => { stopRef.current = true; onBusy(false); }, [onBusy]);
+
+  const runFix = async () => {
+    stopRef.current = false;
+    setStatus("running");
+    setError(null);
+    onBusy(true);
+    try {
+      while (!stopRef.current) {
+        const page = await apiPost<ConsistencyFixPageModel>(`${base}/fix-page`, {
+          body: JSON.stringify({ ...rangeBody, pageToken: pageTokenRef.current, pageSize: PAGE_SIZE }),
+        });
+        setFixed((f) => f + page.fixed);
+        pageTokenRef.current = page.nextPageToken;
+        if (!page.nextPageToken) {
+          onBusy(false);
+          onDone();
+          return;
+        }
+      }
+      setStatus("paused");
+    } catch (e) {
+      setError((e as Error).message);
+      setStatus("error");
+    }
+    onBusy(false);
+  };
+
+  const label = status !== "idle" ? "Resume fixing"
+    : expected === undefined ? "Fix inconsistencies"
+    : `Fix ${formatNumber(expected, 0)} ${expected === 1 ? "record" : "records"}`;
+
+  return (
+    <Stack spacing={0.5} sx={{ pt: 0.5 }}>
+      {status === "running" ? (
+        <Button variant="outlined" size="small" startIcon={<PauseIcon />} onClick={() => { stopRef.current = true; }}
+          sx={{ textTransform: "none" }}>
+          Pause fixing
+        </Button>
+      ) : (
+        <Button variant="contained" size="small" startIcon={<AutoFixNormalIcon />} onClick={runFix}
+          title="Recalculate these records and save them" sx={{ textTransform: "none", fontWeight: 700 }}>
+          {label}
+        </Button>
+      )}
+      {status !== "idle" && (
+        <>
+          <LinearProgress variant={expected || status !== "running" ? "determinate" : "indeterminate"}
+            value={expected ? Math.min(100, (fixed / expected) * 100) : 0} sx={{ height: 6, borderRadius: 3 }} />
+          <Typography variant="caption" color="text.secondary">
+            {formatNumber(fixed, 0)} fixed{expected ? ` of about ${formatNumber(expected, 0)}` : ""}
+          </Typography>
+        </>
+      )}
+      {error && <Typography variant="caption" color="error">{error}</Typography>}
     </Stack>
   );
 }

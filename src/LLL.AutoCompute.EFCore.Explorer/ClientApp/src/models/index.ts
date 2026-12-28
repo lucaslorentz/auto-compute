@@ -45,10 +45,10 @@ export interface EntComputedModel {
   entity: string;
   member: string;
   expression: string;
+  rawExpression: ExpressionPart;
   dependencies: EntObservedMemberModel[] | null;
   allEntitiesDependencies: EntObservedMemberModel[] | null;
   loadedEntitiesDependencies: EntObservedMemberModel[] | null;
-  entityContextGraph: FlowGraphModel;
 }
 
 export interface EntObserverModel {
@@ -58,12 +58,12 @@ export interface EntObserverModel {
   dependencies: EntObservedMemberModel[] | null;
   allEntitiesDependencies: EntObservedMemberModel[] | null;
   loadedEntitiesDependencies: EntObservedMemberModel[] | null;
-  entityContextGraph: FlowGraphModel;
 }
 
 export interface EntObservedMemberModel {
   entityName: string;
   memberName: string;
+  isNavigation: boolean;
 }
 
 export interface EntDataModel {
@@ -73,6 +73,9 @@ export interface EntDataModel {
   computedValues: Record<string, unknown>;
   methodValues: Record<string, unknown>;
   membersConsistency: Record<string, unknown>;
+  // Only when the rows were checked: the computeds that are wrong, and how many could not be checked
+  wrong?: string[];
+  failed?: number;
 }
 
 export interface EntListModel {
@@ -81,11 +84,15 @@ export interface EntListModel {
   hasNextPage: boolean;
 }
 
-export interface ConsistencyModel {
-  consistentCount: number;
-  inconsistentCount: number;
-  totalCount: number;
-  consistencyPercentage: number;
+export interface ConsistencyCheckPageModel {
+  checked: number;
+  inconsistent: number;
+  nextPageToken: string | null;
+}
+
+export interface ConsistencyFixPageModel {
+  fixed: number;
+  nextPageToken: string | null;
 }
 
 export interface EntityReferenceModel {
@@ -94,30 +101,8 @@ export interface EntityReferenceModel {
   count?: number | null;
 }
 
-export interface FlowGraphModel {
-  nodes: FlowNodeModel[];
-  edges: FlowEdgeModel[];
-}
-
-export interface FlowNodeModel {
-  id: string;
-  type: string;
-  data: FlowNodeDataModel;
-}
-
-export interface FlowNodeDataModel {
-  label: string;
-  entityType: string;
-  expression: string;
-  isTrackingChanges: boolean;
-  propagationTarget: string;
-  canResolveLoadedEntities: boolean;
-  observing?: string[] | null;
-}
-
-export interface FlowEdgeModel {
-  id: string;
-  source: string;
-  target: string;
-  label?: string | null;
+export interface ExpressionPart {
+  text: string;
+  members: { name: string; body: ExpressionPart }[];
+  links: { start: number; length: number; id: string }[];
 }

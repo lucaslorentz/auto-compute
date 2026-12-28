@@ -22,6 +22,9 @@ public static class AutoComputeExplorerExtensions
         return services;
     }
 
+    private static int ClampPageSize(int? pageSize)
+        => Math.Clamp(pageSize ?? 1000, 1, 10_000);
+
     public static IEndpointConventionBuilder MapAutoComputeExplorer<TDbContext>(
         this IEndpointRouteBuilder endpoints,
         string basePath = "/auto-compute-explorer")
@@ -68,8 +71,10 @@ public static class AutoComputeExplorerExtensions
             DateTime? since,
             string? search,
             string? sortBy,
+            CancellationToken cancellationToken,
             bool sortDescending = false,
-            int pageSize = 10) =>
+            int pageSize = 10,
+            bool check = false) =>
         {
             var entityType = dbContext.Model.FindEntityType(entityName);
             if (entityType is null)
@@ -83,14 +88,12 @@ public static class AutoComputeExplorerExtensions
 
             if (inconsistentMember is not null)
             {
-                var computedMember = entityType.FindMember(inconsistentMember)?.GetComputedMember();
-                if (computedMember is null)
+                var inconsistent = AutoComputeExplorerConsistency.Inconsistent(dbContext, entityType, inconsistentMember,
+                    AutoComputeExplorerConsistency.ConsistencySince(entityType, since));
+                if (inconsistent is null)
                     return Results.UnprocessableEntity("Computed member not found");
 
-                query = computedMember.QueryInconsistentEntities(
-                    dbContext,
-                    since ?? DateTime.Now.AddDays(-30))
-                    .OfType<object>();
+                query = inconsistent;
             }
             else
             {
@@ -110,7 +113,8 @@ public static class AutoComputeExplorerExtensions
                 search,
                 sortBy,
                 sortDescending,
-                options.MethodFilter);
+                options.MethodFilter,
+                check ? (entity, model) => AutoComputeExplorerConsistency.Mark(dbContext, entity, model, cancellationToken) : null);
 
             return Results.Ok(result);
         });
@@ -126,8 +130,7 @@ public static class AutoComputeExplorerExtensions
             if (entityType is null)
                 return Results.NotFound();
 
-            var typedId = Convert.ChangeType(id, entityType.GetKeys().First().GetKeyType());
-            var entity = await dbContext.FindAsync(entityType.ClrType, typedId);
+            var entity = await AutoComputeExplorerHelper.FindAsync(dbContext, entityType, id);
             if (entity is null)
                 return Results.NotFound();
 
@@ -136,63 +139,38 @@ public static class AutoComputeExplorerExtensions
             return Results.Ok(model);
         });
 
-        // GET /api/ents/{entityName}/members/{memberName}/consistency
-        apiGroup.MapGet("/ents/{entityName}/members/{memberName}/consistency", async (
+        // POST /api/ents/{entityName}/members/{memberName}/consistency/check-page
+        apiGroup.MapPost("/ents/{entityName}/members/{memberName}/consistency/check-page", async (
             string entityName,
             string memberName,
-            DateTime? since,
-            TDbContext dbContext) =>
+            ConsistencyPageRequest request,
+            TDbContext dbContext,
+            CancellationToken cancellationToken) =>
         {
-            var entityType = dbContext.Model.FindEntityType(entityName);
-            if (entityType is null)
-                return Results.NotFound();
-
-            var property = entityType.FindMember(memberName);
-            if (property is null)
-                return Results.NotFound();
-
-            var computedMember = property.GetComputedMember();
+            var computedMember = dbContext.Model.FindEntityType(entityName)?.FindMember(memberName)?.GetComputedMember();
             if (computedMember is null)
                 return Results.NotFound();
 
-            var consistency = await computedMember.CheckConsistencyAsync(dbContext, since ?? DateTime.Today.AddMonths(-1));
-            return Results.Ok(new ConsistencyModel(consistency));
+            var page = await computedMember.CheckPageAsync(
+                dbContext, AutoComputeExplorerConsistency.ConsistencySince(computedMember.EntityType, request.Since), request.PageToken, ClampPageSize(request.PageSize), cancellationToken);
+            return Results.Ok(page);
         });
 
-        // POST /api/ents/{entityName}/members/{memberName}/consistency/fix
-        apiGroup.MapPost("/ents/{entityName}/members/{memberName}/consistency/fix", async (
+        // POST /api/ents/{entityName}/members/{memberName}/consistency/fix-page
+        apiGroup.MapPost("/ents/{entityName}/members/{memberName}/consistency/fix-page", async (
             string entityName,
             string memberName,
-            DateTime? since,
-            TDbContext dbContext) =>
+            ConsistencyPageRequest request,
+            TDbContext dbContext,
+            CancellationToken cancellationToken) =>
         {
-            var entityType = dbContext.Model.FindEntityType(entityName);
-            if (entityType is null)
-                return Results.NotFound();
-
-            var property = entityType.FindMember(memberName);
-            if (property is null)
-                return Results.NotFound();
-
-            var computedMember = property.GetComputedMember();
+            var computedMember = dbContext.Model.FindEntityType(entityName)?.FindMember(memberName)?.GetComputedMember();
             if (computedMember is null)
                 return Results.NotFound();
 
-            var inconsistentEnts = computedMember
-                .QueryInconsistentEntities(dbContext, since ?? DateTime.Today.AddMonths(-1))
-                .OfType<object>()
-                // Tracked even where queries are not by default, or there would be nothing to save
-                .AsTracking()
-                .ToArray();
-
-            await computedMember.LoadDependenciesAsync(dbContext, inconsistentEnts);
-
-            foreach (var ent in inconsistentEnts)
-                await computedMember.FixAsync(ent, dbContext);
-
-            await dbContext.SaveChangesAsync();
-
-            return Results.Ok(inconsistentEnts.Length);
+            var page = await computedMember.FixPageAsync(
+                dbContext, AutoComputeExplorerConsistency.ConsistencySince(computedMember.EntityType, request.Since), request.PageToken, ClampPageSize(request.PageSize), cancellationToken);
+            return Results.Ok(page);
         });
 
         // POST /api/ents/{entityName}/items/{id}/fix
@@ -206,8 +184,7 @@ public static class AutoComputeExplorerExtensions
             if (entityType is null)
                 return Results.NotFound();
 
-            var typedId = Convert.ChangeType(id, entityType.GetKeys().First().GetKeyType());
-            var entity = await dbContext.FindAsync(entityType.ClrType, typedId);
+            var entity = await AutoComputeExplorerHelper.FindAsync(dbContext, entityType, id);
             if (entity is null)
                 return Results.NotFound();
 
@@ -230,7 +207,7 @@ public static class AutoComputeExplorerExtensions
                 var navigations = entityType.GetNavigations()
                     .Select(n => n.GetComputedMember());
 
-                foreach (var computedMember in properties.Concat(navigations).Where(c => c is not null))
+                foreach (var computedMember in properties.Concat(navigations).OfType<ComputedMember>())
                 {
                     await computedMember.FixAsync(entity, dbContext);
                 }

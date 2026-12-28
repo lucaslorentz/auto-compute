@@ -1,12 +1,22 @@
 let explorerConfig: { basePath: string } | null = null;
 
-export async function loadConfig(): Promise<void> {
-  const response = await fetch('./configuration.json');
-  explorerConfig = await response.json();
+// A host that wants an unauthenticated user sent to its login page answers 401 with a Location header
+function redirectToLogin(response: Response): Promise<never> | null {
+  const location = response.status === 401 ? response.headers.get('Location') : null;
+  if (!location) return null;
+
+  const url = new URL(location, window.location.origin);
+  url.searchParams.set('returnUrl', window.location.pathname + window.location.search + window.location.hash);
+  window.location.assign(url);
+
+  // Never settles: the page is being left
+  return new Promise<never>(() => {});
 }
 
-export function getExplorerConfig() {
-  return explorerConfig;
+export async function loadConfig(): Promise<void> {
+  const response = await fetch('./configuration.json');
+  await redirectToLogin(response);
+  explorerConfig = await response.json();
 }
 
 function getApiBase(): string {
@@ -23,6 +33,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       ...init?.headers,
     },
   });
+
+  await redirectToLogin(response);
 
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);
@@ -42,6 +54,8 @@ export async function apiPost<T = void>(path: string, init?: RequestInit): Promi
       ...init?.headers,
     },
   });
+
+  await redirectToLogin(response);
 
   if (!response.ok) {
     throw new Error(`API error: ${response.status} ${response.statusText}`);

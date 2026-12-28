@@ -50,5 +50,3 @@ export function NavigationRenderer({ navigation, value, sourceId }: Props) {
     );
   }
 }
-
-export default NavigationRenderer;
