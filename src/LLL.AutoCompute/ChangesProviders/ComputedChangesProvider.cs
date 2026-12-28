@@ -5,6 +5,7 @@ namespace LLL.AutoCompute.ChangesProviders;
 
 public class ComputedChangesProvider<TEntity, TValue, TChange>(
     Expression<Func<TEntity, TValue>> expression,
+    Expression<Func<TEntity, TValue>> rawExpression,
     EntityContext entityContext,
     Func<TEntity, bool> filter,
     EntityContext filterEntityContext,
@@ -16,6 +17,7 @@ public class ComputedChangesProvider<TEntity, TValue, TChange>(
 {
     LambdaExpression IComputedChangesProvider.Expression => expression;
     public Expression<Func<TEntity, TValue>> Expression => expression;
+    public LambdaExpression RawExpression => rawExpression;
     public EntityContext EntityContext => entityContext;
     public IChangeCalculator<TChange> ChangeCalculator => changeCalculator;
 
