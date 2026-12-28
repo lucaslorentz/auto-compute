@@ -23,6 +23,22 @@ public abstract class ComputedMember(
     public abstract Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Checks one page of entities, ordered by primary key, starting after <paramref name="pageToken"/>
+    /// (null for the first page). Call again with <see cref="ConsistencyCheckPage.NextPageToken"/> until it is null.
+    /// Keys the database cannot compare, such as converted values, are processed in one page, whatever its size.
+    /// </summary>
+    public abstract Task<ConsistencyCheckPage> CheckPageAsync(
+        DbContext dbContext, DateTime since, string? pageToken, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Fixes and saves one page of inconsistent entities.
+    /// Uses the context as scratch space and clears its change tracker, so pass a dedicated DbContext.
+    /// Keys the database cannot compare are processed in one page, as in <see cref="CheckPageAsync"/>.
+    /// </summary>
+    public abstract Task<ConsistencyFixPage> FixPageAsync(
+        DbContext dbContext, DateTime since, string? pageToken, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// <see cref="FixAsync"/> evaluates the expression in memory: without lazy loading, call this first, or related
     /// data that isn't loaded reads as empty and a wrong value gets saved.
     /// </summary>
@@ -215,6 +231,74 @@ public abstract class ComputedMember<TEntity, TMember>(
             consistent = 0;
 
         return new ComputedMemberConsistency(consistent, inconsistent);
+    }
+
+    public override async Task<ConsistencyCheckPage> CheckPageAsync(
+        DbContext dbContext, DateTime since, string? pageToken, int pageSize, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        var key = GetPrimaryKey();
+        var query = dbContext.CreateConsistencyQuery<TEntity>(EntityType, since);
+        var isConsistent = (Expression<Func<TEntity, bool>>)GetIsMemberConsistentLambda(dbContext);
+
+        if (!KeysetPagination.Supports(key))
+        {
+            var groups = await query
+                .GroupBy(isConsistent)
+                .Select(x => new { IsConsistent = x.Key, Count = x.Count() })
+                .ToArrayAsync(cancellationToken);
+
+            return new ConsistencyCheckPage(groups.Sum(x => x.Count), groups.Where(x => !x.IsConsistent).Sum(x => x.Count), null);
+        }
+
+        // Read once, so that what was checked and where the next page starts cannot disagree.
+        // Keys are read as values: entities that are not tracked have no shadow keys to tell
+        var entity = isConsistent.Parameters[0];
+        var columns = key.Properties
+            .Select(p => KeysetPagination.Column(entity, p))
+            .Append(isConsistent.Body)
+            .Select(c => Expression.Convert(c, typeof(object)));
+        var rows = await KeysetPagination.Apply(query, key, pageToken)
+            .Take(pageSize)
+            .Select(Expression.Lambda<Func<TEntity, object?[]>>(Expression.NewArrayInit(typeof(object), columns), entity))
+            .ToArrayAsync(cancellationToken);
+
+        var nextPageToken = rows.Length == pageSize ? KeysetPagination.Encode(key, rows[^1][..^1]) : null;
+
+        return new ConsistencyCheckPage(rows.Length, rows.Count(r => !(bool)r[^1]!), nextPageToken);
+    }
+
+    public override async Task<ConsistencyFixPage> FixPageAsync(
+        DbContext dbContext, DateTime since, string? pageToken, int pageSize, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        var key = GetPrimaryKey();
+        var query = dbContext.CreateConsistencyQuery<TEntity>(EntityType, since)
+            .Where(GetIsMemberInconsistentLambda(dbContext));
+
+        var paged = KeysetPagination.Supports(key);
+        // Tracked even where queries are not by default, or there would be nothing to save
+        var entities = await (paged ? KeysetPagination.Apply(query, key, pageToken).Take(pageSize) : query).AsTracking().ToListAsync(cancellationToken);
+        await LoadDependenciesAsync(dbContext, entities, cancellationToken);
+
+        foreach (var entity in entities)
+            await FixAsync(entity, dbContext, cancellationToken);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var nextPageToken = paged && entities.Count >= pageSize ? KeysetPagination.Encode(dbContext, key, entities[^1]) : null;
+
+        dbContext.ChangeTracker.Clear();
+
+        return new ConsistencyFixPage(entities.Count, nextPageToken);
+    }
+
+    private IKey GetPrimaryKey()
+    {
+        return EntityType.FindPrimaryKey()
+            ?? throw new InvalidOperationException($"{EntityType.Name} has no primary key, paged consistency needs one");
     }
 
     public override IQueryable<TEntity> QueryInconsistentEntities(DbContext dbContext, DateTime since)
