@@ -16,6 +16,11 @@ type Props = {
 
 export function NavigationRenderer({ navigation, value, sourceId }: Props) {
   if (navigation.isCollection) {
+    // A many-to-many has no column on the other side to filter its records by
+    if (!navigation.filterKey) {
+      return <Typography variant="body2">{value?.count ?? 0} items</Typography>;
+    }
+
     const to = {
       pathname: `/${encodeURIComponent(navigation.targetEntity)}/items`,
       search: `?columnFilters=${encodeURIComponent(

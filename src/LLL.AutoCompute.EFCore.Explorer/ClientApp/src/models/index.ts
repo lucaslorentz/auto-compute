@@ -27,6 +27,7 @@ export interface EntEnumItemModel {
 }
 
 export interface EntNavigationModel {
+  isOwned: boolean;
   name: string;
   isCollection: boolean;
   targetEntity: string;

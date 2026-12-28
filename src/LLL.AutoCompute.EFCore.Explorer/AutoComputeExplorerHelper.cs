@@ -35,7 +35,7 @@ public static class AutoComputeExplorerHelper
             mappedProperties.Add(await MapProperty(p, dbContext));
 
         var mappedNavigations = new List<EntNavigationModel>();
-        foreach (var n in entityType.GetNavigations())
+        foreach (var n in entityType.GetNavigations().Cast<INavigationBase>().Concat(entityType.GetSkipNavigations()))
             mappedNavigations.Add(await MapNavigation(n, dbContext));
 
         var mappedMethods = new List<EntMethodModel>();
@@ -89,6 +89,7 @@ public static class AutoComputeExplorerHelper
             IsCollection = navigation.IsCollection,
             TargetEntity = navigation.TargetEntityType.Name,
             FilterKey = foreignKey?.Properties.First().Name,
+            IsOwned = navigation.TargetEntityType.IsOwned(),
             Computed = computed is not null
                 ? await MapComputed(computed, dbContext)
                 : null
@@ -341,6 +342,16 @@ public static class AutoComputeExplorerHelper
             };
         }
 
+        foreach (var navigation in entry.Navigations)
+        {
+            var computedMember = navigation.Metadata.GetComputedMember();
+            if (computedMember is null || (include is not null && !include.Contains(navigation.Metadata.Name)))
+                continue;
+
+            var check = await CheckInMemory(dbContext, entity, computedMember);
+            model.MembersConsistency[navigation.Metadata.Name] = SerializeValue((object?)check.Error ?? check.Consistent);
+        }
+
         foreach (var method in entityType.ClrType.GetMethods(BindingFlags.Public | BindingFlags.Instance))
         {
             if (include is not null && include.Contains($"{method.Name}()") && methodFilter(method))
@@ -358,6 +369,33 @@ public static class AutoComputeExplorerHelper
 
         return model;
     }
+
+    /// <summary>The records of a collection, to be filtered and sorted like any other list. Null when there is no such one.</summary>
+    internal static async Task<IQueryable<object>?> Children(DbContext dbContext, string entityName, string id, string navigationName,
+        CancellationToken cancellationToken)
+    {
+        var entityType = dbContext.Model.FindEntityType(entityName);
+        var entity = entityType is null ? null : await FindAsync(dbContext, entityType, id, cancellationToken);
+        if (entity is null)
+            return null;
+
+        var entry = dbContext.Entry(entity);
+        var navigation = (INavigationBase?)entry.Metadata.FindNavigation(navigationName) ?? entry.Metadata.FindSkipNavigation(navigationName);
+        return navigation is { IsCollection: true }
+            ? (IQueryable<object>)entry.Navigation(navigation.Name).Query()
+            : null;
+    }
+
+    /// <summary>The records of a query that are also in another one.</summary>
+    internal static IQueryable<object> Within(IEntityType entityType, IQueryable<object> query, IQueryable<object> among)
+        => (IQueryable<object>)typeof(AutoComputeExplorerHelper)
+            .GetMethod(nameof(WithinInternal), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(entityType.ClrType)
+            .Invoke(null, [query, among])!;
+
+    private static IQueryable<T> WithinInternal<T>(IQueryable<T> query, IQueryable<T> among)
+        where T : class
+        => query.Where(e => among.Any(a => a == e));
 
     public static async Task<EntListModel> GetPaginatedList(
         DbContext dbContext,

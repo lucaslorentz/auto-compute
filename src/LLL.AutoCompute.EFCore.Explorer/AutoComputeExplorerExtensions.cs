@@ -71,6 +71,9 @@ public static class AutoComputeExplorerExtensions
             DateTime? since,
             string? search,
             string? sortBy,
+            string? parentEntity,
+            string? parentId,
+            string? navigation,
             CancellationToken cancellationToken,
             bool sortDescending = false,
             int pageSize = 10,
@@ -86,6 +89,15 @@ public static class AutoComputeExplorerExtensions
 
             IQueryable<object> query;
 
+            // Only the records of one collection of a parent record
+            IQueryable<object>? children = null;
+            if (parentEntity is not null && parentId is not null && navigation is not null)
+            {
+                children = await AutoComputeExplorerHelper.Children(dbContext, parentEntity, parentId, navigation, cancellationToken);
+                if (children is null)
+                    return Results.NotFound();
+            }
+
             if (inconsistentMember is not null)
             {
                 var inconsistent = AutoComputeExplorerConsistency.Inconsistent(dbContext, entityType, inconsistentMember,
@@ -93,7 +105,13 @@ public static class AutoComputeExplorerExtensions
                 if (inconsistent is null)
                     return Results.UnprocessableEntity("Computed member not found");
 
-                query = inconsistent;
+                query = children is null
+                    ? inconsistent
+                    : AutoComputeExplorerHelper.Within(entityType, inconsistent, children);
+            }
+            else if (children is not null)
+            {
+                query = children;
             }
             else
             {

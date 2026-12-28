@@ -4,19 +4,20 @@ import { NavLink } from "react-router-dom";
 import { shortName } from "./checks";
 
 // The same top for the schema, the records and one record of an entity
-export function EntityHeader({ entity, view, record, actions }: {
+export function EntityHeader({ entity, view, record, actions, explorer }: {
   entity: string;
   view: "schema" | "items";
   record?: string;
   actions?: React.ReactNode;
+  // Where the data explorer shows what this page shows
+  explorer?: string;
 }) {
   const base = `/${encodeURIComponent(entity)}`;
-  // The schema leads to the graph of computeds
-  const open = view === "schema" && (
-    <Button component={NavLink} to={`/?focus=${encodeURIComponent(entity)}`} startIcon={<AccountTreeIcon />}>
-      Show in computeds graph
-    </Button>
-  );
+  // Data goes to the data explorer; the schema, to the graph of computeds
+  const [target, label] = view === "schema"
+    ? [`/?focus=${encodeURIComponent(entity)}`, "Show in computeds graph"]
+    : [explorer ?? `/records?add=${encodeURIComponent(record ? `${entity}#${record}` : `all:${entity}`)}`, "Open in data explorer"];
+  const open = <Button component={NavLink} to={target} startIcon={<AccountTreeIcon />}>{label}</Button>;
 
   return (
     <Stack spacing={1}>
@@ -31,7 +32,7 @@ export function EntityHeader({ entity, view, record, actions }: {
         </Breadcrumbs>
         <Box flexGrow={1} />
         {/* One record has no tabs, so its actions stay up here */}
-        {record && actions}
+        {record && <>{actions}{open}</>}
       </Stack>
       {!record && (
         // What acts on the records sits beside the tab that shows them
