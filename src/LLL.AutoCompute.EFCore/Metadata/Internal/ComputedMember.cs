@@ -22,6 +22,21 @@ public abstract class ComputedMember(
     public abstract LambdaExpression GetIsMemberConsistentLambda(DbContext dbContext);
     public abstract Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// <see cref="FixAsync"/> evaluates the expression in memory: without lazy loading, call this first, or related
+    /// data that isn't loaded reads as empty and a wrong value gets saved.
+    /// </summary>
+    public async Task LoadDependenciesAsync(DbContext dbContext, IReadOnlyCollection<object> entities,
+        CancellationToken cancellationToken = default)
+    {
+        var input = new ComputedInput()
+            .Set(dbContext)
+            .Set(new EFCoreChangeset())
+            .Set(cancellationToken);
+
+        await ChangesProvider.EntityContext.PreLoadNavigationsAsync(input, entities);
+    }
+
     public override string ToDebugString()
     {
         return $"{Property.DeclaringType.Name}.{Property.Name}";
