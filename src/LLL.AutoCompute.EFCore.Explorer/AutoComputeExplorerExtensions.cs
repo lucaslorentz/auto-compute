@@ -181,7 +181,11 @@ public static class AutoComputeExplorerExtensions
             var inconsistentEnts = computedMember
                 .QueryInconsistentEntities(dbContext, since ?? DateTime.Today.AddMonths(-1))
                 .OfType<object>()
+                // Tracked even where queries are not by default, or there would be nothing to save
+                .AsTracking()
                 .ToArray();
+
+            await computedMember.LoadDependenciesAsync(dbContext, inconsistentEnts);
 
             foreach (var ent in inconsistentEnts)
                 await computedMember.FixAsync(ent, dbContext);
@@ -217,6 +221,7 @@ public static class AutoComputeExplorerExtensions
                 if (computedMember is null)
                     return Results.UnprocessableEntity("Member is not computed");
 
+                await computedMember.LoadDependenciesAsync(dbContext, [entity]);
                 await computedMember.FixAsync(entity, dbContext);
             }
             else
@@ -227,7 +232,10 @@ public static class AutoComputeExplorerExtensions
                     .Select(n => n.GetComputedMember());
 
                 foreach (var computedMember in properties.Concat(navigations).Where(c => c is not null))
-                    await computedMember!.FixAsync(entity, dbContext);
+                {
+                    await computedMember!.LoadDependenciesAsync(dbContext, [entity]);
+                    await computedMember.FixAsync(entity, dbContext);
+                }
             }
 
             await dbContext.SaveChangesAsync();
