@@ -232,7 +232,7 @@ public static class ModelExtensions
         return [];
     }
 
-    private static IReadOnlyCollection<object> GetEntities(this NavigationEntry navigationEntry)
+    internal static IReadOnlyCollection<object> GetEntities(this NavigationEntry navigationEntry)
     {
         var currentValue = navigationEntry.CurrentValue;
         if (navigationEntry.Metadata.IsCollection)
@@ -293,6 +293,8 @@ public static class ModelExtensions
                 .IgnoreAutoIncludes()
                 .Include(e => EF.Property<object>(e, navigation.Name))
                 .AsSingleQuery()
+                // Or nothing reaches the entities where queries are not tracked by default
+                .AsTracking()
                 .LoadAsync(cancellationToken);
         }
     }

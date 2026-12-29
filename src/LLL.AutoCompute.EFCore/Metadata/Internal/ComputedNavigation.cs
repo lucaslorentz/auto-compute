@@ -44,15 +44,26 @@ public class ComputedNavigation<TEntity, TProperty>(
         return updateChanges;
     }
 
+    // Fixing also compares with what the navigation holds now, down to the navigations it controls in each item
+    public override async Task LoadDependenciesAsync(DbContext dbContext, IReadOnlyCollection<object> entities,
+        CancellationToken cancellationToken = default)
+    {
+        await base.LoadDependenciesAsync(dbContext, entities, cancellationToken);
+        await dbContext.BulkLoadAsync(entities, navigationBase, cancellationToken);
+
+        foreach (var member in ControlledMembers.OfType<INavigationBase>())
+        {
+            var items = entities.SelectMany(e => dbContext.Entry(e).Navigation(navigationBase).GetEntities());
+            await dbContext.BulkLoadAsync(items, member, cancellationToken);
+        }
+    }
+
     public override async Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default)
     {
         await LoadDependenciesAsync(dbContext, [entity], cancellationToken);
 
         var entityEntry = dbContext.Entry(entity);
         var navigationEntry = entityEntry.Navigation(navigationBase);
-
-        if (!navigationEntry.IsLoaded && entityEntry.State != EntityState.Detached)
-            await navigationEntry.LoadAsync(cancellationToken);
 
         var newValue = _compiledExpression((TEntity)entity);
 
