@@ -16,10 +16,6 @@ public interface IExpressionResolver
     /// to the expression modifiers. Returns <c>null</c> when this resolver does not handle the member, so the next one
     /// is tried. Throws <see cref="InvalidOperationException"/> for a member it should handle but cannot.
     /// </summary>
-    /// <remarks>
-    /// The body of an overridable member is not used to compute it, since which one runs depends on the record: the
-    /// computed calls the member, and an expression modifier has to expand that call.
-    /// </remarks>
     /// <param name="member">A method, property or field.</param>
     /// <param name="type">The type the member is used on, which may derive from the one declaring it.</param>
     LambdaExpression? Resolve(MemberInfo member, Type type);
