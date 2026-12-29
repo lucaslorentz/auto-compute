@@ -103,6 +103,95 @@ public class FixWithoutLazyLoadingTests
             .Should().BeEquivalentTo(["a", "a", "a", "b", "b", "b"]);
     }
 
+    [Theory]
+    [InlineData("fix")]
+    [InlineData("page")]
+    [InlineData("save")]
+    public async Task Related_records_are_loaded_for_composite_keys(string path)
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+        var builder = new DbContextOptionsBuilder<InvoiceContext>();
+        builder.UseSqlite(connection).UseAutoCompute();
+        using var context = new InvoiceContext(builder.Options);
+        context.Database.EnsureCreated();
+        context.Add(new Invoice { Year = 2026, Number = 1, Lines = { new InvoiceLine { Value = 5 } } });
+        await context.SaveChangesAsync();
+        if (path != "save")
+            await context.Database.ExecuteSqlRawAsync("UPDATE Invoice SET Total = 0; UPDATE InvoiceCopy SET Value = 0;");
+        context.ChangeTracker.Clear();
+
+        var entityType = context.Model.FindEntityType(typeof(Invoice))!;
+        var total = entityType.FindProperty(nameof(Invoice.Total))!.GetComputedMember()!;
+        var copies = entityType.FindNavigation(nameof(Invoice.Copies))!.GetComputedMember()!;
+
+        if (path == "page")
+        {
+            await total.FixPageAsync(context, DateTime.MinValue, null, 10);
+            await copies.FixPageAsync(context, DateTime.MinValue, null, 10);
+        }
+        else
+        {
+            var invoice = await context.Set<Invoice>().SingleAsync();
+            if (path == "fix")
+            {
+                await total.FixAsync(invoice, context);
+                await copies.FixAsync(invoice, context);
+            }
+            else
+            {
+                context.Add(new InvoiceLine { Value = 2, Invoice = invoice });
+            }
+            await context.SaveChangesAsync();
+        }
+
+        context.ChangeTracker.Clear();
+        int[] expected = path == "save" ? [5, 2] : [5];
+        (await context.Set<Invoice>().Select(i => i.Total).SingleAsync()).Should().Be(expected.Sum());
+        (await context.Set<InvoiceCopy>().Select(c => c.Value).ToListAsync()).Should().BeEquivalentTo(expected);
+    }
+
+    private class Invoice
+    {
+        public int Year { get; set; }
+        public int Number { get; set; }
+        public int Total { get; private set; }
+        public List<InvoiceLine> Lines { get; set; } = [];
+        public List<InvoiceCopy> Copies { get; private set; } = [];
+    }
+
+    private class InvoiceLine
+    {
+        public int Id { get; set; }
+        public int Value { get; set; }
+        public Invoice Invoice { get; set; } = null!;
+    }
+
+    private class InvoiceCopy
+    {
+        public int Id { get; set; }
+        public int Value { get; set; }
+        public Invoice Invoice { get; set; } = null!;
+    }
+
+    private class InvoiceContext(DbContextOptions<InvoiceContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            var invoice = modelBuilder.Entity<Invoice>().ToTable("Invoice");
+            invoice.HasKey(i => new { i.Year, i.Number });
+            invoice.Property(i => i.Number).ValueGeneratedNever();
+            invoice.HasMany(i => i.Lines).WithOne(l => l.Invoice);
+            invoice.HasMany(i => i.Copies).WithOne(c => c.Invoice);
+            modelBuilder.Entity<InvoiceCopy>().ToTable("InvoiceCopy");
+            invoice.ComputedProperty(i => i.Total, i => i.Lines.Sum(l => l.Value));
+            invoice.ComputedNavigation(
+                i => i.Copies,
+                i => i.Lines.Select(l => new InvoiceCopy { Value = l.Value }).ToList(),
+                configure: c => c.ReuseItemsByKey(x => new { x.Value }));
+        }
+    }
+
     private class Album
     {
         public int Id { get; set; }
