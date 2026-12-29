@@ -286,7 +286,13 @@ public static class ModelExtensions
             return !navigationEntry.IsLoaded;
         }).ToArray();
 
-        if (entitiesToLoad.Length != 0)
+        // EF cannot translate Contains over a composite key, so those are loaded one by one
+        if (navigation.DeclaringEntityType.FindPrimaryKey()!.Properties.Count > 1)
+        {
+            foreach (var entity in entitiesToLoad)
+                await dbContext.Entry(entity).Navigation(navigation).LoadAsync(cancellationToken);
+        }
+        else if (entitiesToLoad.Length != 0)
         {
             await dbContext.Set<TEntity>(navigation.DeclaringEntityType.Name)
                 .Where(e => entitiesToLoad.Contains(e))
