@@ -254,7 +254,7 @@ dbContextOptions.UseAutoCompute(c => c.ConfigureAnalyzer((services, analyzer) =>
 
 It receives the services of the context. `AddDatabaseExpressionModifier` rewrites only the expressions translated to SQL, by the consistency checks and the migration backfill. The configuration runs when the model is built, and EF Core caches the model per context type, so contexts of the same type must configure Auto Compute the same way.
 
-To support another expression generator, implement `IExpressionResolver`, which turns the member that `[AutoCompute(FromMember = ...)]` points to into an expression, register it with `UseAutoCompute(c => c.AddExpressionResolver(new MyResolver()))`, and add an expression modifier for fluent expressions, as the integration packages do.
+To support another expression generator, implement `IExpressionResolver`, which gives the body of a member, such as the one `[AutoCompute(FromMember = ...)]` points to, register it with `UseAutoCompute(c => c.AddExpressionResolver(new MyResolver()))`, and add an expression modifier for fluent expressions, as the integration packages do.
 
 ## Recompute on Access
 

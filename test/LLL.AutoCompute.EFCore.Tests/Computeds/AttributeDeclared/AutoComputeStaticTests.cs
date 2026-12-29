@@ -67,17 +67,6 @@ public class AutoComputeStaticTests
             .Should().Contain("no method, property or field named 'Missing' was found on 'AcOtherTypeCalcs'");
 
     [Fact]
-    public async Task ResolverCanInterpretTheNameWithoutAnyMember()
-    {
-        await using var context = await TestDb.CreateContext(
-            b => b.Entity<AcResolverOwnsLookup>(), c => c.AddExpressionResolver(new FakeResolver()));
-        var entity = new AcResolverOwnsLookup { Id = 1, Seed = 2 };
-        context.Add(entity);
-        await context.SaveChangesAsync();
-        entity.V.Should().Be(42);
-    }
-
-    [Fact]
     public async Task FluentExpression_WinsOverTheAttribute()
     {
         await using var context = await TestDb.CreateContext(

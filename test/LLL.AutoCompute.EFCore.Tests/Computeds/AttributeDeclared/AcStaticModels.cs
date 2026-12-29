@@ -42,14 +42,14 @@ public class AcCustomResolved
 /// <summary>A resolver written from scratch, as an in-house generator integration would be.</summary>
 public sealed class FakeResolver : IExpressionResolver
 {
-    public LambdaExpression? Resolve(ExpressionResolverContext context)
+    public LambdaExpression? Resolve(MemberInfo member, Type type)
     {
-        // Does not even look the member up: the name alone tells it what to do.
-        if (context.FromMember != "Magic")
+        // Does not even read the member: the name alone tells it what to do.
+        if (member.Name != "Magic")
             return null;
 
         // The computation must read something the lib can observe: Seed + 40.
-        var e = Expression.Parameter(context.EntityType, "e");
+        var e = Expression.Parameter(type, "e");
         return Expression.Lambda(Expression.Add(Expression.Property(e, "Seed"), Expression.Constant(40)), e);
     }
 }
@@ -57,10 +57,10 @@ public sealed class FakeResolver : IExpressionResolver
 /// <summary>A resolver that hands back the opaque call as is, as if nothing had generated the expression.</summary>
 public sealed class OpaqueResolver : IExpressionResolver
 {
-    public LambdaExpression? Resolve(ExpressionResolverContext context)
+    public LambdaExpression? Resolve(MemberInfo member, Type type)
     {
-        var e = Expression.Parameter(context.EntityType, "e");
-        return Expression.Lambda(Expression.Call(e, (MethodInfo)context.FindMember()), e);
+        var e = Expression.Parameter(type, "e");
+        return Expression.Lambda(Expression.Call(e, (MethodInfo)member), e);
     }
 }
 
@@ -108,15 +108,6 @@ public class AcOtherTypeMissing
 
     [AutoCompute(FromMember = "Missing", FromType = typeof(AcOtherTypeCalcs))]
     public int V { get; protected set; }
-}
-
-/// <summary>The member name is only a key: no member exists, the resolver decides what it means.</summary>
-public class AcResolverOwnsLookup
-{
-    public int Id { get; set; }
-    public int Seed { get; set; }
-
-    [AutoCompute(FromMember = "Magic")] public int V { get; protected set; }
 }
 
 /// <summary>Declared with the attribute and with the fluent API: the fluent one wins.</summary>
