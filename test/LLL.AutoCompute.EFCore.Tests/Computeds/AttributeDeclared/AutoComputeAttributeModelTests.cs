@@ -53,32 +53,6 @@ public class AutoComputeAttributeModelTests
     }
 
     [Fact]
-    public async Task VirtualComputation_DispatchesToTheOverrideOfTheRuntimeType()
-    {
-        await using var context = await TestDb.CreateContext(
-            b =>
-            {
-                b.Entity<AcShape>();
-                b.Entity<AcSquare>();
-                b.Entity<AcRound>();
-            },
-            AcOptions.Configure);
-        context.AddRange(new AcShape { Id = 1 }, new AcSquare { Id = 2, W = 4 }, new AcRound { Id = 3, R = 2 });
-        await context.SaveChangesAsync();
-        (await ReadAreas()).Should().Equal(6, 16, 12);
-
-        // Dependencies that exist only on a subclass are tracked too.
-        context.ChangeTracker.Clear();
-        (await context.Set<AcSquare>().SingleAsync()).W = 5;
-        (await context.Set<AcRound>().SingleAsync()).R = 3;
-        (await context.Set<AcShape>().SingleAsync(s => s.Id == 1)).H = 10;
-        await context.SaveChangesAsync();
-        (await ReadAreas()).Should().Equal(20, 25, 27);
-
-        Task<int[]> ReadAreas() => context.Set<AcShape>().OrderBy(s => s.Id).Select(s => s.AreaValue).ToArrayAsync();
-    }
-
-    [Fact]
     public async Task OverloadedName_UsesTheParameterlessOverload()
     {
         await using var context = await TestDb.CreateContext(b => b.Entity<AcOverloaded>(), AcOptions.Configure);

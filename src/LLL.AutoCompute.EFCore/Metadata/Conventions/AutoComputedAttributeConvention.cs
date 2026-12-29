@@ -74,11 +74,6 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
                 "its expression inside UseAutoCompute, or your own with AddExpressionResolver(...). " +
                 "Or make the member a static Expression<Func<TEntity, TValue>>.");
 
-        // Which body an overridable member runs depends on the record, which only expanding a call to it knows about
-        var overridable = IsOverridable(member);
-        if (overridable)
-            expression = CallTo(member, entityClrType);
-
         if (expression.Parameters.Count != 1)
             throw new InvalidOperationException(
                 $"{prefix}the expression for '{name}' must take exactly one parameter (the entity), but takes {expression.Parameters.Count}.");
@@ -91,7 +86,7 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
             throw new InvalidOperationException(
                 $"{prefix}the expression for '{name}' takes {expression.Parameters[0].Type.ShortDisplay()}, which '{entityClrType.Name}' is not assignable to.");
 
-        if (!overridable && new ContainsMemberVisitor(member).Found(expression))
+        if (new ContainsMemberVisitor(member).Found(expression))
             throw new InvalidOperationException(
                 $"{prefix}'{name}' has no generated expression. The generator that should have produced it did not run " +
                 "for it: check its attribute and that the project defining the entity references the generator package.");
@@ -120,19 +115,6 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
             throw new InvalidOperationException($"'{name}' must return a value.");
 
         return member;
-    }
-
-    private static bool IsOverridable(MemberInfo member)
-        => member is MethodInfo { IsVirtual: true, IsFinal: false }
-            or PropertyInfo { GetMethod: { IsVirtual: true, IsFinal: false } };
-
-    private static LambdaExpression CallTo(MemberInfo member, Type entityType)
-    {
-        var parameter = Expression.Parameter(entityType, "e");
-        Expression access = member is MethodInfo method
-            ? Expression.Call(parameter, method)
-            : Expression.Property(parameter, (PropertyInfo)member);
-        return Expression.Lambda(access, parameter);
     }
 
     private static void Register<TEntity, TProperty>(IConventionPropertyBuilder builder, LambdaExpression expression)
