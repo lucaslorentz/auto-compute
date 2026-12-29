@@ -221,7 +221,6 @@ public static class AutoComputeExplorerExtensions
                 if (computedMember is null)
                     return Results.UnprocessableEntity("Member is not computed");
 
-                await computedMember.LoadDependenciesAsync(dbContext, [entity]);
                 await computedMember.FixAsync(entity, dbContext);
             }
             else
@@ -233,7 +232,6 @@ public static class AutoComputeExplorerExtensions
 
                 foreach (var computedMember in properties.Concat(navigations).Where(c => c is not null))
                 {
-                    await computedMember!.LoadDependenciesAsync(dbContext, [entity]);
                     await computedMember.FixAsync(entity, dbContext);
                 }
             }
