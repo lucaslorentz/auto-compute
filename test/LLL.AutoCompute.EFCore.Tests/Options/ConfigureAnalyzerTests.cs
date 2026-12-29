@@ -20,7 +20,7 @@ public class ConfigureAnalyzerTests
 
     private sealed class NullResolver : IExpressionResolver
     {
-        public System.Linq.Expressions.LambdaExpression? Resolve(ExpressionResolverContext context) => null;
+        public System.Linq.Expressions.LambdaExpression? Resolve(System.Reflection.MemberInfo member, Type type) => null;
     }
 
     // How an integration package extends the configuration: through the core interface, keeping the builder type.

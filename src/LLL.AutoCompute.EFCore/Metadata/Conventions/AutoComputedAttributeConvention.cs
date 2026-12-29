@@ -48,36 +48,24 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
     private LambdaExpression ResolveExpression(Type entityClrType, PropertyInfo property, AutoComputeAttribute attribute)
     {
         var name = attribute.FromMember;
-        var context = new ExpressionResolverContext(entityClrType, property, name, attribute.FromType);
         var prefix = $"[AutoCompute(FromMember = \"{name}\")] on '{Describe(property)}': ";
 
+        MemberInfo member;
         LambdaExpression? expression = null;
-        foreach (var resolver in resolvers)
+        try
         {
-            try
-            {
-                expression = resolver.Resolve(context);
-            }
-            catch (InvalidOperationException e)
-            {
-                throw new InvalidOperationException(prefix + e.Message, e);
-            }
+            member = FindMember(attribute.FromType ?? property.DeclaringType!, name);
 
-            if (expression is not null)
-                break;
+            foreach (var resolver in resolvers)
+            {
+                expression = resolver.Resolve(member, entityClrType);
+                if (expression is not null)
+                    break;
+            }
         }
-
-        if (expression is null)
+        catch (InvalidOperationException e)
         {
-            // Nobody took it: if the member itself is unusable, say why before blaming the missing resolver.
-            try
-            {
-                context.FindMember();
-            }
-            catch (InvalidOperationException e)
-            {
-                throw new InvalidOperationException(prefix + e.Message, e);
-            }
+            throw new InvalidOperationException(prefix + e.Message, e);
         }
 
         if (expression is null)
@@ -85,6 +73,11 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
                 $"{prefix}no expression resolver handles '{name}'. Register the integration of the library that generates " +
                 "its expression inside UseAutoCompute, or your own with AddExpressionResolver(...). " +
                 "Or make the member a static Expression<Func<TEntity, TValue>>.");
+
+        // Which body an overridable member runs depends on the record, which only expanding a call to it knows about
+        var overridable = IsOverridable(member);
+        if (overridable)
+            expression = CallTo(member, entityClrType);
 
         if (expression.Parameters.Count != 1)
             throw new InvalidOperationException(
@@ -98,12 +91,48 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
             throw new InvalidOperationException(
                 $"{prefix}the expression for '{name}' takes {expression.Parameters[0].Type.ShortDisplay()}, which '{entityClrType.Name}' is not assignable to.");
 
-        if (context.FoundMember is not null && new ContainsMemberVisitor(context.FoundMember).Found(expression))
+        if (!overridable && new ContainsMemberVisitor(member).Found(expression))
             throw new InvalidOperationException(
                 $"{prefix}'{name}' has no generated expression. The generator that should have produced it did not run " +
                 "for it: check its attribute and that the project defining the entity references the generator package.");
 
         return expression;
+    }
+
+    /// <summary>The field, property or parameterless method with this name, which the computation comes from.</summary>
+    private static MemberInfo FindMember(Type type, string name)
+    {
+        var candidates = type.GetMember(name, BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(m => m is FieldInfo or PropertyInfo or MethodInfo { IsSpecialName: false })
+            .ToArray();
+
+        if (candidates.Length == 0)
+            throw new InvalidOperationException($"no method, property or field named '{name}' was found on '{type.Name}'.");
+
+        // A name can be overloaded: the computation is the parameterless one
+        var member = candidates.FirstOrDefault(m => m is FieldInfo or PropertyInfo
+                || m is MethodInfo { IsGenericMethodDefinition: false } method && method.GetParameters().Length == 0)
+            ?? throw new InvalidOperationException(
+                $"'{name}' has no parameterless overload. The member must be parameterless and return a value.");
+
+        if (member is MethodInfo { ReturnType: var returnType } && returnType == typeof(void))
+            throw new InvalidOperationException($"'{name}' must return a value.");
+
+        return member;
+    }
+
+    private static bool IsOverridable(MemberInfo member)
+        => member is MethodInfo { IsVirtual: true, IsFinal: false }
+            or PropertyInfo { GetMethod: { IsVirtual: true, IsFinal: false } };
+
+    private static LambdaExpression CallTo(MemberInfo member, Type entityType)
+    {
+        var parameter = Expression.Parameter(entityType, "e");
+        Expression access = member is MethodInfo method
+            ? Expression.Call(parameter, method)
+            : Expression.Property(parameter, (PropertyInfo)member);
+        return Expression.Lambda(access, parameter);
     }
 
     private static void Register<TEntity, TProperty>(IConventionPropertyBuilder builder, LambdaExpression expression)

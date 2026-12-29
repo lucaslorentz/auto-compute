@@ -21,7 +21,7 @@ public class AutoComputeExpressiveSharpTests
     public async Task ExpressiveResolver_ExpandsNestedMembersRecursively()
     {
         await using var context = await TestDb.CreateContext(
-            b => b.Entity<AcNestedExpressive>(), c => c.AddExpressionResolver(new ExpressiveSharpExpressionResolver()));
+            b => b.Entity<AcNestedExpressive>(), c => c.AddExpressiveSharp());
         var entity = new AcNestedExpressive { Id = 1, N = 1 };
         context.Add(entity);
         await context.SaveChangesAsync();

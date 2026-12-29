@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Reflection;
 using AwesomeAssertions;
 
 namespace LLL.AutoCompute.EFCore.Tests.Resolvers;
@@ -23,7 +24,8 @@ public class StaticMemberExpressionResolverTests
 
     private static LambdaExpression? Resolve(string name, Type? declaringType = null)
         => StaticMemberExpressionResolver.Instance.Resolve(
-            new ExpressionResolverContext(typeof(Sample), typeof(Sample).GetProperty(nameof(Sample.N))!, name, declaringType));
+            (declaringType ?? typeof(Sample)).GetMember(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static).Single(),
+            typeof(Sample));
 
     [Theory]
     [InlineData(nameof(Sample.Field), 6)]
@@ -45,11 +47,8 @@ public class StaticMemberExpressionResolverTests
         => Resolve(name).Should().BeNull();
 
     [Fact]
-    public void StaticMemberThatIsNotAnExpression_Throws()
-    {
-        var resolve = () => Resolve(nameof(Sample.NotAnExpression));
-        resolve.Should().Throw<InvalidOperationException>().WithMessage("*must be an Expression<Func<Sample, ...>>*");
-    }
+    public void StaticMemberThatIsNotAnExpression_IsLeftToOtherResolvers()
+        => Resolve(nameof(Sample.NotAnExpression)).Should().BeNull();
 
     [Fact]
     public void StaticMemberThatReturnsNull_Throws()
@@ -65,20 +64,6 @@ public class StaticMemberExpressionResolverTests
 
         lambda.Should().NotBeNull();
         lambda!.Compile().DynamicInvoke(new Sample()).Should().Be(6);
-    }
-
-    [Fact]
-    public void UnknownMember_IsLeftToOtherResolvers()
-        => Resolve("Missing").Should().BeNull();
-
-    [Fact]
-    public void FindMember_ExplainsWhyNothingWasFound()
-    {
-        var context = new ExpressionResolverContext(typeof(Sample), typeof(Sample).GetProperty(nameof(Sample.N))!, "Missing");
-
-        context.TryFindMember().Should().BeNull();
-        var find = () => context.FindMember();
-        find.Should().Throw<InvalidOperationException>().WithMessage("*no method, property or field named 'Missing' was found on 'Sample'*");
     }
 
     private static class Calcs

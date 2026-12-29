@@ -10,12 +10,12 @@ public class ExpressionResolverOptionsTests
 {
     private sealed class ResolverA : IExpressionResolver
     {
-        public LambdaExpression? Resolve(ExpressionResolverContext context) => null;
+        public LambdaExpression? Resolve(System.Reflection.MemberInfo member, Type type) => null;
     }
 
     private sealed class ResolverB : IExpressionResolver
     {
-        public LambdaExpression? Resolve(ExpressionResolverContext context) => null;
+        public LambdaExpression? Resolve(System.Reflection.MemberInfo member, Type type) => null;
     }
 
     private sealed class EmptyContext(DbContextOptions options) : DbContext(options);

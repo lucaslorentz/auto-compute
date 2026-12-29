@@ -11,29 +11,19 @@ public sealed class StaticMemberExpressionResolver : IExpressionResolver
 {
     public static StaticMemberExpressionResolver Instance { get; } = new();
 
-    public LambdaExpression? Resolve(ExpressionResolverContext context)
+    public LambdaExpression? Resolve(MemberInfo member, Type type)
     {
-        var member = context.TryFindMember();
-        if (member is null)
-            return null;
-
-        var entityType = context.EntityType;
-
         var (isStatic, memberType) = member switch
         {
             FieldInfo field => (field.IsStatic, field.FieldType),
             PropertyInfo property => (property.GetMethod?.IsStatic ?? false, property.PropertyType),
-            MethodInfo method => (method.IsStatic, method.ReturnType),
+            MethodInfo method when method.GetParameters().Length == 0 && !method.IsGenericMethodDefinition
+                => (method.IsStatic, method.ReturnType),
             _ => (false, typeof(void)),
         };
 
-        if (!isStatic)
+        if (!isStatic || !typeof(LambdaExpression).IsAssignableFrom(memberType))
             return null;
-
-        if (!typeof(LambdaExpression).IsAssignableFrom(memberType))
-            throw new InvalidOperationException(
-                $"Static member '{member.DeclaringType?.Name}.{member.Name}' must be an Expression<Func<{entityType.Name}, ...>>, " +
-                $"but it is {memberType.Name}.");
 
         var value = member switch
         {
