@@ -32,11 +32,6 @@ public class AutoComputeStaticTests
             .Should().Contain("no expression resolver handles");
 
     [Fact]
-    public void ResolverReturningTheOpaqueCall_FailsSayingNothingGeneratedTheExpression()
-        => TestDb.GetModelError(b => b.Entity<AcNotExpressive>(), c => c.AddExpressionResolver(new OpaqueResolver())).ToString()
-            .Should().Contain("has no generated expression");
-
-    [Fact]
     public async Task CustomResolver_SuppliesTheExpression()
     {
         await using var context = await TestDb.CreateContext(

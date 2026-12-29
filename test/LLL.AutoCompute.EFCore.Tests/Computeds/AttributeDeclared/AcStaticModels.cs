@@ -54,16 +54,6 @@ public sealed class FakeResolver : IExpressionResolver
     }
 }
 
-/// <summary>A resolver that hands back the opaque call as is, as if nothing had generated the expression.</summary>
-public sealed class OpaqueResolver : IExpressionResolver
-{
-    public LambdaExpression? Resolve(MemberInfo member, Type type)
-    {
-        var e = Expression.Parameter(type, "e");
-        return Expression.Lambda(Expression.Call(e, (MethodInfo)member), e);
-    }
-}
-
 public class AcMissingMember
 {
     public int Id { get; set; }

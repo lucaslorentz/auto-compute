@@ -86,11 +86,6 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
             throw new InvalidOperationException(
                 $"{prefix}the expression for '{name}' takes {expression.Parameters[0].Type.ShortDisplay()}, which '{entityClrType.Name}' is not assignable to.");
 
-        if (new ContainsMemberVisitor(member).Found(expression))
-            throw new InvalidOperationException(
-                $"{prefix}'{name}' has no generated expression. The generator that should have produced it did not run " +
-                "for it: check its attribute and that the project defining the entity references the generator package.");
-
         return expression;
     }
 
@@ -134,32 +129,6 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
     private sealed class ReplaceParameter(ParameterExpression original, ParameterExpression replacement) : ExpressionVisitor
     {
         protected override Expression VisitParameter(ParameterExpression node) => node == original ? replacement : node;
-    }
-
-    /// <summary>Detects the member still being called/read in the expanded expression, i.e. nothing expanded it.</summary>
-    private sealed class ContainsMemberVisitor(MemberInfo target) : ExpressionVisitor
-    {
-        private bool _found;
-
-        public bool Found(Expression expression)
-        {
-            Visit(expression);
-            return _found;
-        }
-
-        protected override Expression VisitMethodCall(MethodCallExpression node)
-        {
-            if (node.Method == target)
-                _found = true;
-            return base.VisitMethodCall(node);
-        }
-
-        protected override Expression VisitMember(MemberExpression node)
-        {
-            if (node.Member == target)
-                _found = true;
-            return base.VisitMember(node);
-        }
     }
 }
 
