@@ -46,6 +46,8 @@ public class ComputedNavigation<TEntity, TProperty>(
 
     public override async Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default)
     {
+        await LoadDependenciesAsync(dbContext, [entity], cancellationToken);
+
         var entityEntry = dbContext.Entry(entity);
         var navigationEntry = entityEntry.Navigation(navigationBase);
 

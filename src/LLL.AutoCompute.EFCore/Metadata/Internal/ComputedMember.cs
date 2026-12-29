@@ -39,8 +39,8 @@ public abstract class ComputedMember(
         DbContext dbContext, DateTime since, string? pageToken, int pageSize, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// <see cref="FixAsync"/> evaluates the expression in memory: without lazy loading, call this first, or related
-    /// data that isn't loaded reads as empty and a wrong value gets saved.
+    /// Loads the related data the expression reads, so that it can be evaluated in memory. <see cref="FixAsync"/> does
+    /// it for its entity: call this beforehand to load for many entities at once.
     /// </summary>
     public async Task LoadDependenciesAsync(DbContext dbContext, IReadOnlyCollection<object> entities,
         CancellationToken cancellationToken = default)

@@ -6,8 +6,10 @@ namespace LLL.AutoCompute.EFCore.Tests;
 
 public class FixWithoutLazyLoadingTests
 {
-    [Fact]
-    public async Task Fix_computes_over_related_records_it_had_to_load()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fix_computes_over_related_records_it_had_to_load(bool loadedBeforehand)
     {
         await using var context = await TestDbContextFactory.Create<PersonDbContext>(
             options => new PersonDbContext(options, new PersonDbContextParams()), useLazyLoadingProxies: false);
@@ -17,7 +19,8 @@ public class FixWithoutLazyLoadingTests
         context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
 
         var wrong = member.QueryInconsistentEntities(context, DateTime.MinValue).OfType<object>().AsTracking().ToArray();
-        await member.LoadDependenciesAsync(context, wrong);
+        if (loadedBeforehand)
+            await member.LoadDependenciesAsync(context, wrong);
         foreach (var entity in wrong)
             await member.FixAsync(entity, context);
         await context.SaveChangesAsync();

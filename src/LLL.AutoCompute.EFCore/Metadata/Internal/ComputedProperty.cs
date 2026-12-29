@@ -37,6 +37,8 @@ public class ComputedProperty<TEntity, TProperty>(
 
     public override async Task FixAsync(object entity, DbContext dbContext, CancellationToken cancellationToken = default)
     {
+        await LoadDependenciesAsync(dbContext, [entity], cancellationToken);
+
         var entityEntry = dbContext.Entry(entity);
         var propertyEntry = entityEntry.Property(Property);
 
