@@ -82,30 +82,6 @@ public class AcCyclic
     [Expressive] private int Calc() => Count + 1;
 }
 
-// ---- TPH with a virtual [Expressive] computation overridden by the subclasses ----------------
-
-public class AcShape
-{
-    public int Id { get; set; }
-    public int W { get; set; } = 2;
-    public int H { get; set; } = 3;
-
-    [AutoCompute(FromMember = nameof(Area))] public int AreaValue { get; protected set; }
-
-    [Expressive] public virtual int Area() => W * H;
-}
-
-public class AcSquare : AcShape
-{
-    [Expressive] public override int Area() => W * W;
-}
-
-public class AcRound : AcShape
-{
-    public int R { get; set; } = 5;
-    [Expressive] public override int Area() => R * R * 3;
-}
-
 /// <summary>A chain of members calling each other: the resolver must expand every level.</summary>
 public class AcNestedExpressive
 {
