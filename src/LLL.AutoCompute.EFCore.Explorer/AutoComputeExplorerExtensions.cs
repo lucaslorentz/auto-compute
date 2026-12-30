@@ -1,3 +1,4 @@
+using System.Reflection;
 using LLL.AutoCompute.EFCore.Explorer.Internal;
 using LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 using Microsoft.AspNetCore.Builder;
@@ -39,6 +40,9 @@ public static class AutoComputeExplorerExtensions
 
         var options = endpoints.ServiceProvider.GetRequiredService<IOptions<AutoComputeExplorerOptions>>().Value;
 
+        Func<MethodInfo, bool> MethodFilter(DbContext dbContext)
+            => options.MethodFilter ?? AutoComputeExplorerHelper.DefaultMethodFilter(dbContext);
+
         // GET /api/ents
         apiGroup.MapGet("/ents", async (TDbContext dbContext) =>
         {
@@ -57,7 +61,7 @@ public static class AutoComputeExplorerExtensions
             if (entityType is null)
                 return Results.NotFound();
 
-            var model = await AutoComputeExplorerHelper.MapEntityType(entityType, dbContext, options.MethodFilter);
+            var model = await AutoComputeExplorerHelper.MapEntityType(entityType, dbContext, MethodFilter(dbContext));
             return Results.Ok(model);
         });
 
@@ -132,7 +136,7 @@ public static class AutoComputeExplorerExtensions
                 search,
                 sortBy,
                 sortDescending,
-                options.MethodFilter,
+                MethodFilter(dbContext),
                 check ? (entity, model) => AutoComputeExplorerConsistency.Mark(dbContext, entity, model, cancellationToken) : null);
 
             return Results.Ok(result);
@@ -154,7 +158,7 @@ public static class AutoComputeExplorerExtensions
                 return Results.NotFound();
 
             var parsedInclude = include?.Split(",").ToHashSet();
-            var model = await AutoComputeExplorerHelper.EntityToModel(dbContext, entity, parsedInclude, options.MethodFilter);
+            var model = await AutoComputeExplorerHelper.EntityToModel(dbContext, entity, parsedInclude, MethodFilter(dbContext));
             return Results.Ok(model);
         });
 

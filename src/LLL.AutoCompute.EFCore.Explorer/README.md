@@ -18,7 +18,7 @@ A **web dashboard** to see what [Auto Compute](../../README.md) is doing in your
        .RequireAuthorization(); // it reads every record and can change them
    ```
 
-   > **⚠️ Protect it.** The Explorer has no authentication of its own: whoever reaches it can read every record, run parameterless methods of your entities and save recalculated values. Require authorization, as above, or map it only in development.
+   > **⚠️ Protect it.** The Explorer has no authentication of its own: whoever reaches it can read every record, run the methods of your entities it is allowed to and save recalculated values. Require authorization, as above, or map it only in development.
 
 3. **Open** `/auto-compute-explorer` in your browser.
 
@@ -35,15 +35,11 @@ A **web dashboard** to see what [Auto Compute](../../README.md) is doing in your
 
 ## Options
 
-You can choose which methods appear in the schema with `MethodFilter`. The default already includes only public, non-static, parameterless, non-special methods:
+The Explorer shows, and runs when asked to, only `ToString()` and the methods an expression resolver knows the body of, such as `[Expressive]` or `[Projectable]` ones: those just calculate a value. Choose others with `MethodFilter`, which replaces that rule:
 
 ```csharp
 services.AddAutoComputeExplorer(options =>
 {
-    options.MethodFilter = m =>
-        m.IsPublic
-        && !m.IsStatic
-        && m.GetParameters().Length == 0
-        && !m.IsSpecialName;
+    options.MethodFilter = m => m.Name is "ToString" or "GetDisplayName";
 });
 ```

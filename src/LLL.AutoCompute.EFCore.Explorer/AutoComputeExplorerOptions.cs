@@ -4,9 +4,10 @@ namespace LLL.AutoCompute.EFCore.Explorer;
 
 public class AutoComputeExplorerOptions
 {
-    public Func<MethodInfo, bool> MethodFilter { get; set; } = m =>
-        m.IsPublic
-        && !m.IsStatic
-        && m.GetParameters().Length == 0
-        && !m.IsSpecialName;
+    /// <summary>
+    /// Which parameterless methods of the entities the Explorer shows, and runs when asked to. By default only
+    /// <c>ToString()</c> and the ones an expression resolver knows the body of, such as <c>[Expressive]</c> or
+    /// <c>[Projectable]</c> methods: those only calculate a value, while another one could do anything.
+    /// </summary>
+    public Func<MethodInfo, bool>? MethodFilter { get; set; }
 }
