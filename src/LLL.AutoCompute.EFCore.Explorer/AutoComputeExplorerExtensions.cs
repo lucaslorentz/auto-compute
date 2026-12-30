@@ -220,12 +220,8 @@ public static class AutoComputeExplorerExtensions
             }
             else
             {
-                var properties = entityType.GetProperties()
-                    .Select(p => p.GetComputedMember());
-                var navigations = entityType.GetNavigations()
-                    .Select(n => n.GetComputedMember());
-
-                foreach (var computedMember in properties.Concat(navigations).OfType<ComputedMember>())
+                foreach (var computedMember in dbContext.Model.GetAllComputedMembers()
+                    .Where(c => c.EntityType.IsAssignableFrom(entityType)))
                 {
                     await computedMember.FixAsync(entity, dbContext);
                 }
