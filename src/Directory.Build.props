@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- What nuget.org shows. A published version cannot be edited. -->
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/lucaslorentz/auto-compute</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- A project with its own README ships it; the others ship the one of the repository -->
+    <_PackageReadme>$(MSBuildProjectDirectory)/README.md</_PackageReadme>
+    <_PackageReadme Condition="!Exists('$(_PackageReadme)')">$(MSBuildThisFileDirectory)../README.md</_PackageReadme>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(_PackageReadme)" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>
