@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -16,8 +15,9 @@ namespace LLL.AutoCompute.EFCore.Explorer;
 
 public static class AutoComputeExplorerHelper
 {
-    private static readonly ConcurrentDictionary<string, Delegate> _compiledComputedsCache = new();
-    private static readonly ConcurrentDictionary<string, Delegate> _compiledConsistencyCheckersCache = new();
+    // Per computed of a model: two contexts may map the same entity with different expressions
+    private static readonly ConditionalWeakTable<ComputedMember, Delegate> _compiledComputedsCache = [];
+    private static readonly ConditionalWeakTable<ComputedMember, Delegate> _compiledConsistencyCheckersCache = [];
 
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -238,19 +238,51 @@ public static class AutoComputeExplorerHelper
         {
             await computedMember.LoadDependenciesAsync(dbContext, [entity], cancellationToken);
 
-            var name = $"{computedMember.EntityType.Name}.{computedMember.Property.Name}";
-            var compute = _compiledComputedsCache.GetOrAdd(name, _ => computedMember.ChangesProvider.Expression.Compile());
-            var isConsistent = _compiledConsistencyCheckersCache.GetOrAdd(name, _ => computedMember.GetIsMemberConsistentLambda(dbContext).Compile());
+            var compute = _compiledComputedsCache.GetValue(computedMember, c => CompileForMemory(c.ChangesProvider.Expression));
+
+            // The comparison of two references reads their keys, which there are none when one is empty
+            if (computedMember.Property is INavigation { IsCollection: false } reference)
+            {
+                var expected = compute.DynamicInvoke(dbContext, entity);
+                var stored = dbContext.Entry(entity).Reference(reference.Name).CurrentValue;
+                if (expected is null || stored is null)
+                    return (expected == stored, null, null);
+            }
+
+            var isConsistent = _compiledConsistencyCheckersCache.GetValue(computedMember,
+                c => CompileForMemory(c.GetIsMemberConsistentLambda(dbContext)));
 
             // A navigation has no single value to show
-            var computed = computedMember.Property is IProperty ? compute.DynamicInvoke(entity) : null;
+            var computed = computedMember.Property is IProperty ? compute.DynamicInvoke(dbContext, entity) : null;
 
-            return (isConsistent.DynamicInvoke(entity) is true, computed, null);
+            return (isConsistent.DynamicInvoke(dbContext, entity) is true, computed, null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return (false, null, ex.GetBaseException().Message);
         }
+    }
+
+    // Expressions read shadow properties with EF.Property, which only the database understands
+    private static Delegate CompileForMemory(LambdaExpression lambda)
+    {
+        var context = Expression.Parameter(typeof(DbContext), "context");
+        var body = new ReadFromEntry(context).Visit(lambda.Body);
+        return Expression.Lambda(body, [context, .. lambda.Parameters]).Compile();
+    }
+
+    private static object? ReadMember(DbContext dbContext, object entity, string name)
+        => dbContext.Entry(entity).Member(name).CurrentValue;
+
+    private sealed class ReadFromEntry(ParameterExpression context) : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Method.DeclaringType == typeof(EF) && node.Method.Name == nameof(EF.Property)
+                ? Expression.Convert(
+                    Expression.Call(typeof(AutoComputeExplorerHelper), nameof(ReadMember), null,
+                        context, Visit(node.Arguments[0]), node.Arguments[1]),
+                    node.Type)
+                : base.VisitMethodCall(node);
     }
 
     /// <summary>The record with this id, as written in a URL. Null when there is none, or its key is composite.</summary>
