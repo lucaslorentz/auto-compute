@@ -22,6 +22,8 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
     {
         foreach (var entityType in modelBuilder.Metadata.GetEntityTypes().OrderBy(e => e.GetAllBaseTypes().Count()).ToArray())
         {
+            RefuseInComplexTypes(entityType);
+
             foreach (var propertyInfo in entityType.ClrType.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
                 var attribute = propertyInfo.GetCustomAttribute<AutoComputeAttribute>(inherit: false);
@@ -42,6 +44,22 @@ class AutoComputedAttributeConvention(IReadOnlyList<IExpressionResolver> resolve
                 RegisterMethod.MakeGenericMethod(entityType.ClrType, propertyInfo.PropertyType)
                     .Invoke(null, [builder, expression]);
             }
+        }
+    }
+
+    // Skipping them would leave a value that is never computed, with nothing to tell
+    private static void RefuseInComplexTypes(IReadOnlyTypeBase type)
+    {
+        foreach (var complex in type.GetComplexProperties())
+        {
+            var marked = complex.ComplexType.ClrType
+                .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .FirstOrDefault(p => p.GetCustomAttribute<AutoComputeAttribute>() is not null);
+            if (marked is not null)
+                throw new InvalidOperationException(
+                    $"[AutoCompute] on '{Describe(marked)}' is not supported: computed properties cannot be inside a complex type.");
+
+            RefuseInComplexTypes(complex.ComplexType);
         }
     }
 
