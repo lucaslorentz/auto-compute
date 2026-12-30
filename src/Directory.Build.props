@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- What nuget.org shows. A published version cannot be edited. -->
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/lucaslorentz/auto-compute</PackageProjectUrl>
+    <PackageReadmeFile>NUGET.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- nuget.org shows this file, not the README.md for GitHub: keep it plain Markdown with absolute links -->
+    <None Include="$(MSBuildProjectDirectory)/NUGET.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>
