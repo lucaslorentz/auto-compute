@@ -24,7 +24,9 @@ internal sealed class CSharpWriter
 
     private readonly IReadOnlyDictionary<Expression, int> _marks;
 
-    private CSharpWriter(IReadOnlyDictionary<Expression, int> marks) => _marks = marks;
+    private readonly Expression _root;
+
+    private CSharpWriter(IReadOnlyDictionary<Expression, int> marks, Expression root) => (_marks, _root) = (marks, root);
 
     public static string Write(Expression expression) => Write(expression, new Dictionary<Expression, int>()).Text;
 
@@ -39,7 +41,7 @@ internal sealed class CSharpWriter
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         try
         {
-            return Unmarked(new CSharpWriter(marks).Of(expression).At(0));
+            return Unmarked(new CSharpWriter(marks, expression).Of(expression).At(0));
         }
         finally
         {
@@ -151,7 +153,12 @@ internal sealed class CSharpWriter
         var parameters = lambda.Parameters is [var single]
             ? Of(single).Line
             : $"({string.Join(", ", lambda.Parameters.Select(p => Of(p).Line))})";
-        var body = Of(lambda.Body);
+        // Inside another expression, what a lambda returns decides which method is called: (int?) has to stay
+        var body = lambda != _root
+            && lambda.Body is UnaryExpression { NodeType: ExpressionType.Convert, Operand: not (ConstantExpression or UnaryExpression) } lifted
+            && Nullable.GetUnderlyingType(lifted.Type) == lifted.Operand.Type
+                ? Around($"({Name(lifted.Type)})", Of(lifted.Operand).Within(Unary), "", Unary)
+                : Of(lambda.Body);
 
         return new Code($"{parameters} => {body.Line}", Lambda,
             indent => $"{parameters} =>{NewLine(indent + 2)}{body.At(indent + 2)}");
@@ -250,6 +257,13 @@ internal sealed class CSharpWriter
 
     private Code UnaryOf(UnaryExpression unary)
     {
+        // A cast such as (int?) on a short is two conversions for the compiler: to int, then to its nullable
+        if (unary is { NodeType: ExpressionType.Convert, Operand: UnaryExpression { NodeType: ExpressionType.Convert } inner }
+            && Nullable.GetUnderlyingType(unary.Type) == inner.Type && WasWritten(inner))
+        {
+            return Around($"({Name(unary.Type)})", Of(inner.Operand).Within(Unary), "", Unary);
+        }
+
         var operand = Of(unary.Operand);
         // Two minus signs together would read as a decrement
         Code Prefixed(string prefix) => Around(prefix,
