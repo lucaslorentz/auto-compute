@@ -43,16 +43,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return response.json();
 }
 
-export async function apiPost<T = void>(path: string, init?: RequestInit): Promise<T> {
+export async function apiPost<T = void>(path: string, body: object): Promise<T> {
   const base = getApiBase();
   const url = `${base}/api${path}`;
   const response = await fetch(url, {
     method: 'POST',
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
 
   await redirectToLogin(response);
