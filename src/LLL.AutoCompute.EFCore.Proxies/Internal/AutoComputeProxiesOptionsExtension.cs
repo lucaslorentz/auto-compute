@@ -14,6 +14,7 @@ public class AutoComputeProxiesOptionsExtension : IDbContextOptionsExtension
     {
         services.AddScoped<ComputedStalenessTracker>();
         services.AddScoped<IComputedUpdateListener>(sp => sp.GetRequiredService<ComputedStalenessTracker>());
+        services.AddScoped<IResettableService>(sp => sp.GetRequiredService<ComputedStalenessTracker>());
     }
 
     public void Validate(IDbContextOptions options)

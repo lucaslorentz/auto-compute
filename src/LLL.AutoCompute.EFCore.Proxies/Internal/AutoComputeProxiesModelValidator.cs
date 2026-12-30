@@ -1,3 +1,4 @@
+using Castle.DynamicProxy;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -46,10 +47,10 @@ internal static class AutoComputeProxiesModelValidator
                 // A computed is recalculated when read; what it depends on has to be seen when read (collections)
                 // and when written
                 if (propertyInfo.GetMethod is not { } getter || !IsOverridable(getter))
-                    entityProblems.Add($"{entityType.DisplayName()}.{member.Name}: the getter must be virtual");
+                    entityProblems.Add($"{entityType.DisplayName()}.{member.Name}: the getter must be virtual and accessible to the proxy");
 
                 if (isObserved && propertyInfo.SetMethod is { IsPrivate: false } setter && !IsOverridable(setter))
-                    entityProblems.Add($"{entityType.DisplayName()}.{member.Name}: the setter must be virtual");
+                    entityProblems.Add($"{entityType.DisplayName()}.{member.Name}: the setter must be virtual and accessible to the proxy");
             }
 
             // UseChangeTrackingProxies defaults to a strategy that does not keep original values, which AutoCompute reads
@@ -71,5 +72,5 @@ internal static class AutoComputeProxiesModelValidator
         return true;
     }
 
-    private static bool IsOverridable(System.Reflection.MethodInfo method) => method.IsVirtual && !method.IsFinal;
+    private static bool IsOverridable(System.Reflection.MethodInfo method) => method.IsVirtual && !method.IsFinal && ProxyUtil.IsAccessible(method);
 }
