@@ -30,8 +30,8 @@ public class PagedConsistencyTests
         do
         {
             var page = await member.CheckPageAsync(context, since, pageToken, pageSize);
-            total += page.Checked;
-            bad += page.Inconsistent;
+            total += page.CheckedCount;
+            bad += page.InconsistentCount;
             pages++;
             pageToken = page.NextPageToken;
         } while (pageToken is not null);
@@ -105,7 +105,7 @@ public class PagedConsistencyTests
         do
         {
             var page = await member.FixPageAsync(context, All, pageToken, 10);
-            fixedCount += page.Fixed;
+            fixedCount += page.FixedCount;
             pages++;
             pageToken = page.NextPageToken;
         } while (pageToken is not null);
@@ -140,7 +140,7 @@ public class PagedConsistencyTests
         do
         {
             var page = await member.FixPageAsync(context, All, pageToken, 5);
-            fixedCount += page.Fixed;
+            fixedCount += page.FixedCount;
             pageToken = page.NextPageToken;
         } while (pageToken is not null);
 
@@ -159,7 +159,7 @@ public class PagedConsistencyTests
 
         var page = await member.FixPageAsync(context, All, null, 100);
 
-        page.Fixed.Should().Be(5);
+        page.FixedCount.Should().Be(5);
         var totals = await context.Set<PagedOrder>().AsNoTracking().OrderBy(o => o.Id).Select(o => o.Total).ToListAsync();
         totals.Should().Equal(11, 12, 13, 14, 15);
     }
@@ -184,7 +184,7 @@ public class PagedConsistencyTests
         do
         {
             var page = await member.FixPageAsync(context, All, pageToken, 1);
-            fixedCount += page.Fixed;
+            fixedCount += page.FixedCount;
             pageToken = page.NextPageToken;
         } while (pageToken is not null);
 
@@ -205,7 +205,7 @@ public class PagedConsistencyTests
         for (var page = 0; page < 10 && (page == 0 || pageToken is not null); page++)
         {
             var result = await member.CheckPageAsync(context, All, pageToken, 2);
-            total += result.Checked;
+            total += result.CheckedCount;
             pageToken = result.NextPageToken;
         }
 

@@ -86,13 +86,13 @@ export interface EntListModel {
 }
 
 export interface ConsistencyCheckPageModel {
-  checked: number;
-  inconsistent: number;
+  checkedCount: number;
+  inconsistentCount: number;
   nextPageToken: string | null;
 }
 
 export interface ConsistencyFixPageModel {
-  fixed: number;
+  fixedCount: number;
   nextPageToken: string | null;
 }
 

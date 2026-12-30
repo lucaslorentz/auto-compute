@@ -196,7 +196,7 @@ function Fix({
         const page = await apiPost<ConsistencyFixPageModel>(`${base}/fix-page`, {
           body: JSON.stringify({ ...rangeBody, pageToken: pageTokenRef.current, pageSize: PAGE_SIZE }),
         });
-        setFixed((f) => f + page.fixed);
+        setFixed((f) => f + page.fixedCount);
         pageTokenRef.current = page.nextPageToken;
         if (!page.nextPageToken) {
           onBusy(false);
