@@ -237,8 +237,11 @@ dotnet add package LLL.AutoCompute.EFCore.Explorer
 ```
 
 ```csharp
+using LLL.AutoCompute.EFCore.Explorer;
+
 services.AddAutoComputeExplorer();
-app.MapAutoComputeExplorer<YourDbContext>("/auto-compute-explorer");
+app.MapAutoComputeExplorer<YourDbContext>("/auto-compute-explorer")
+    .RequireAuthorization(); // it reads every record and can change them
 ```
 
 Then open `/auto-compute-explorer`. Everything it includes, and how to customize it, is in the [Explorer README](src/LLL.AutoCompute.EFCore.Explorer/README.md).
@@ -312,7 +315,7 @@ dbContextOptions.UseAutoCompute(c => c.EnableBackfillInMigrations());
 ```csharp
 // Change a computed expression:
 builder.Property(e => e.Total)
-    .AutoCompute(e => e.Price * e.Quantity + e.Tax); // was: e.Price * e.Quantity
+    .AutoCompute((Order e) => e.Price * e.Quantity + e.Tax); // was: e.Price * e.Quantity
 ```
 
 Running `dotnet ef migrations add UpdateTotal` generates:
