@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Specialized;
+using System.Runtime.CompilerServices;
 using Castle.DynamicProxy;
 using LLL.AutoCompute.EFCore.Internal;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
@@ -14,21 +15,18 @@ namespace LLL.AutoCompute.EFCore.Proxies.Internal;
 /// <summary>
 /// Which computed properties are stale in a context. Staleness is per computed: any change to something it depends on
 /// makes every entity stale for it, and each entity is recalculated on its first read afterwards. Once the computeds of
-/// the tracked entities are updated (which saving does) nothing is stale. A scoped service, one per context.
+/// the tracked entities are updated (which saving does) nothing is stale. A scoped service, one per context, which a pooled
+/// context resets before it is used again.
 /// </summary>
-public sealed class ComputedStalenessTracker(ICurrentDbContext currentDbContext, ILoggerFactory loggerFactory) : IComputedUpdateListener
+public sealed class ComputedStalenessTracker(ICurrentDbContext currentDbContext, ILoggerFactory loggerFactory) : IComputedUpdateListener, IResettableService
 {
-    private readonly DbContext _dbContext = Validated(currentDbContext.Context);
+    // Nothing is checked here: a pooled context creates this to reset it even when it was never used
+    private readonly DbContext _dbContext = currentDbContext.Context;
     private readonly ILogger _logger = loggerFactory.CreateLogger<ComputedStalenessTracker>();
-    private readonly HashSet<INotifyCollectionChanged> _observedCollections = new(ReferenceEqualityComparer.Instance);
+    // Weak, so a watched collection does not outlive its entity, say after the change tracker is cleared
+    private readonly ConditionalWeakTable<INotifyCollectionChanged, NotifyCollectionChangedEventHandler> _observedCollections = [];
     private readonly ConcurrentDictionary<ComputedMember, ComputedTracker> _computedTrackers = [];
     private readonly HashSet<ComputedMember> _updating = [];
-
-    private static DbContext Validated(DbContext dbContext)
-    {
-        AutoComputeProxiesModelValidator.EnsureValid(dbContext.Model);
-        return dbContext;
-    }
 
     /// <summary>
     /// To call before a computed property is read: recalculates <paramref name="entity"/>'s <paramref name="computed"/>
@@ -51,8 +49,12 @@ public sealed class ComputedStalenessTracker(ICurrentDbContext currentDbContext,
     {
         if (collection is INotifyCollectionChanged notifyCollectionChanged)
         {
-            if (_observedCollections.Add(notifyCollectionChanged))
-                notifyCollectionChanged.CollectionChanged += (_, _) => OnDependencyChange(observedNavigation, observedNavigation);
+            if (!_observedCollections.TryGetValue(notifyCollectionChanged, out _))
+            {
+                NotifyCollectionChangedEventHandler handler = (_, _) => OnDependencyChange(observedNavigation, observedNavigation);
+                notifyCollectionChanged.CollectionChanged += handler;
+                _observedCollections.Add(notifyCollectionChanged, handler);
+            }
         }
         else if (collection is not null)
         {
@@ -74,6 +76,23 @@ public sealed class ComputedStalenessTracker(ICurrentDbContext currentDbContext,
     public void ClearStaleness() => _computedTrackers.Clear();
 
     void IComputedUpdateListener.OnComputedsUpdated() => ClearStaleness();
+
+    void IResettableService.ResetState()
+    {
+        // Entities of the previous use may still be around: what changes in them is no longer of this context
+        foreach (var (collection, handler) in _observedCollections)
+            collection.CollectionChanged -= handler;
+
+        _observedCollections.Clear();
+        _updating.Clear();
+        ClearStaleness();
+    }
+
+    Task IResettableService.ResetStateAsync(CancellationToken cancellationToken)
+    {
+        ((IResettableService)this).ResetState();
+        return Task.CompletedTask;
+    }
 
     private ComputedTracker GetOrCreateComputedTracker(ComputedMember computedMember)
         => _computedTrackers.GetOrAdd(computedMember, static _ => new ComputedTracker());

@@ -13,7 +13,14 @@ namespace LLL.AutoCompute.EFCore.Proxies.Internal;
 public class AutoComputeProxyInterceptor(DbContext dbContext, IEntityType entityType) : IInterceptor
 {
     private readonly InterceptedAccessors _accessors = InterceptedAccessors.For(entityType);
-    private readonly ComputedStalenessTracker _tracker = dbContext.GetService<ComputedStalenessTracker>();
+    private readonly ComputedStalenessTracker _tracker = TrackerOf(dbContext);
+
+    // Run for the first proxy of a model: what cannot be intercepted is refused rather than silently missed
+    private static ComputedStalenessTracker TrackerOf(DbContext dbContext)
+    {
+        AutoComputeProxiesModelValidator.EnsureValid(dbContext.Model);
+        return dbContext.GetService<ComputedStalenessTracker>();
+    }
 
     public virtual void Intercept(IInvocation invocation)
     {
