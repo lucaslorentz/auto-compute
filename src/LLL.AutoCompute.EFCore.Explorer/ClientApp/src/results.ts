@@ -79,8 +79,8 @@ export async function runCheck(key: string, { entity, member, since, shared, res
       if (current.get(key) !== request) return;
       check = {
         ...check,
-        checked: check.checked + page.checked,
-        inconsistent: check.inconsistent + page.inconsistent,
+        checked: check.checked + page.checkedCount,
+        inconsistent: check.inconsistent + page.inconsistentCount,
         pageToken: page.nextPageToken,
       };
       set(check);
