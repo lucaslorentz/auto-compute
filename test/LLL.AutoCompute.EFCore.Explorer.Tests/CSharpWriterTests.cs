@@ -32,6 +32,24 @@ public class CSharpWriterTests
     }
 
     [Fact]
+    public void A_cast_to_a_nullable_number_keeps_the_question_mark()
+    {
+        Expression<Func<short[], int>> widened = values => values.Sum(v => (int?)v) ?? 0;
+        Expression<Func<int[], int>> lifted = values => values.Sum(v => (int?)v) ?? 0;
+
+        CSharpWriter.Write(widened).Should().Be("values => values.Sum(v => (int?)v) ?? 0");
+        CSharpWriter.Write(lifted).Should().Be("values => values.Sum(v => (int?)v) ?? 0");
+    }
+
+    [Fact]
+    public void A_result_that_only_becomes_nullable_has_no_cast()
+    {
+        Expression<Func<int, int?>> expression = value => value;
+
+        CSharpWriter.Write(expression).Should().Be("value => value");
+    }
+
+    [Fact]
     public void An_enum_compared_with_a_fraction_keeps_the_numbers()
     {
         Expression<Func<Order, bool>> expression = o => (double)o.Status > 1.5;
