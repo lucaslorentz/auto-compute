@@ -161,14 +161,28 @@ export function PropertyFilterInput({
     );
   }
 
-  return (
+  const field = (label: string, key: string) => (
     <TextField
       size="small"
       fullWidth
-      label="Filter"
-      value={values[property.name] || ""}
-      onChange={(e) => onChange(property.name, e.target.value)}
+      label={label}
+      value={values[key] || ""}
+      onChange={(e) => onChange(key, e.target.value)}
       InputLabelProps={{ shrink: true }}
     />
+  );
+
+  // Only text can be searched by part of it
+  return (
+    <Stack spacing={2} sx={{ pt: 1 }}>
+      {field("Equal", property.name)}
+      {type === "system.string" && (
+        <>
+          {field("Contains", `${property.name}_contains`)}
+          {field("Starts with", `${property.name}_startswith`)}
+          {field("Ends with", `${property.name}_endswith`)}
+        </>
+      )}
+    </Stack>
   );
 }

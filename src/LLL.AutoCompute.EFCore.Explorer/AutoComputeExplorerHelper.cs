@@ -492,7 +492,10 @@ public static class AutoComputeExplorerHelper
         {
             var filterKey = filter.Key;
             var op = "eq";
-            if (filterKey.EndsWith("_gte")) { op = "gte"; filterKey = filterKey[..^4]; }
+            if (filterKey.EndsWith("_contains")) { op = "contains"; filterKey = filterKey[..^9]; }
+            else if (filterKey.EndsWith("_startswith")) { op = "startswith"; filterKey = filterKey[..^11]; }
+            else if (filterKey.EndsWith("_endswith")) { op = "endswith"; filterKey = filterKey[..^9]; }
+            else if (filterKey.EndsWith("_gte")) { op = "gte"; filterKey = filterKey[..^4]; }
             else if (filterKey.EndsWith("_lte")) { op = "lte"; filterKey = filterKey[..^4]; }
             else if (filterKey.EndsWith("_gt")) { op = "gt"; filterKey = filterKey[..^3]; }
             else if (filterKey.EndsWith("_lt")) { op = "lt"; filterKey = filterKey[..^3]; }
@@ -518,10 +521,18 @@ public static class AutoComputeExplorerHelper
             var propertyAccess = Expression.Call(null, genericEfPropertyMethod, parameter, Expression.Constant(targetProperty.Name));
 
             Expression? comparison = null;
-            if (propertyType == typeof(string))
+            var textMethod = op switch
             {
-                var containsMethod = typeof(string).GetMethod("Contains", [typeof(string)])!;
-                comparison = Expression.Call(propertyAccess, containsMethod, Expression.Constant(filterValue));
+                "contains" => nameof(string.Contains),
+                "startswith" => nameof(string.StartsWith),
+                "endswith" => nameof(string.EndsWith),
+                _ => null
+            };
+
+            if (textMethod is not null && propertyType == typeof(string))
+            {
+                var method = typeof(string).GetMethod(textMethod, [typeof(string)])!;
+                comparison = Expression.Call(propertyAccess, method, Expression.Constant(filterValue));
             }
             else
             {
