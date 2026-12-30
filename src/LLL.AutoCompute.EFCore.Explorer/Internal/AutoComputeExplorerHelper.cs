@@ -1,17 +1,18 @@
+using LLL.AutoCompute.Internal;
 using System.Collections;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using LLL.AutoCompute.EFCore.Explorer.Models;
+using LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 using LLL.AutoCompute.EFCore.Internal;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
-namespace LLL.AutoCompute.EFCore.Explorer;
+namespace LLL.AutoCompute.EFCore.Explorer.Internal;
 
 public static class AutoComputeExplorerHelper
 {

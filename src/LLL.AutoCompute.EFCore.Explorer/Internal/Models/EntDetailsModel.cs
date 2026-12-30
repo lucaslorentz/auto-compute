@@ -1,4 +1,4 @@
-namespace LLL.AutoCompute.EFCore.Explorer.Models;
+namespace LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 
 public class EntDetailsModel
 {

@@ -1,3 +1,4 @@
+using LLL.AutoCompute.Projectables.Internal;
 using AwesomeAssertions;
 using EntityFrameworkCore.Projectables;
 using LLL.AutoCompute.EFCore.Internal;

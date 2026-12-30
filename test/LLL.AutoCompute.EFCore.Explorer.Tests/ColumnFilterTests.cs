@@ -1,3 +1,4 @@
+using LLL.AutoCompute.EFCore.Explorer.Internal;
 using AwesomeAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;

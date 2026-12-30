@@ -3,7 +3,7 @@ using System.Reflection;
 using EntityFrameworkCore.Projectables;
 using EntityFrameworkCore.Projectables.Services;
 
-namespace LLL.AutoCompute.Projectables;
+namespace LLL.AutoCompute.Projectables.Internal;
 
 /// <summary>
 /// Resolves members marked with <c>[Projectable]</c> (EntityFrameworkCore.Projectables) to the expression it generated

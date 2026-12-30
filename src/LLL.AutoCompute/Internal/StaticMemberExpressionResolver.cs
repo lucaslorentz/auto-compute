@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace LLL.AutoCompute;
+namespace LLL.AutoCompute.Internal;
 
 /// <summary>
 /// Resolves a <c>static</c> field, property or parameterless method that already is an

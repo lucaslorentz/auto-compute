@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
-using LLL.AutoCompute.EFCore.Explorer.Models;
+using LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
 
 namespace LLL.AutoCompute.EFCore.Explorer;

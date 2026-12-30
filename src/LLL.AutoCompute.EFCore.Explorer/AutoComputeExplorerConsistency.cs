@@ -1,3 +1,4 @@
+using LLL.AutoCompute.EFCore.Explorer.Internal;
 using System.Linq.Expressions;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -80,7 +81,7 @@ internal static class AutoComputeExplorerConsistency
     }
 
     /// <summary>Says which computeds of a listed record are wrong.</summary>
-    public static async Task Mark(DbContext dbContext, object entity, Models.EntDataModel model, CancellationToken cancellationToken)
+    public static async Task Mark(DbContext dbContext, object entity, Internal.Models.EntDataModel model, CancellationToken cancellationToken)
     {
         var checks = await Check(dbContext, entity, cancellationToken);
         model.Wrong = checks.Where(c => c.Error is null && !c.Consistent).Select(c => c.Computed.Property.Name).ToArray();
