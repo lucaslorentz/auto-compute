@@ -1,3 +1,5 @@
+using LLL.AutoCompute.Projectables.Internal;
+using LLL.AutoCompute.ExpressiveSharp.Internal;
 using AwesomeAssertions;
 using EntityFrameworkCore.Projectables;
 using ExpressiveSharp;

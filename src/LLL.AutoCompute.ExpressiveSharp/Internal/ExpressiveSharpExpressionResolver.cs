@@ -3,7 +3,7 @@ using System.Reflection;
 using ExpressiveSharp;
 using ExpressiveSharp.Services;
 
-namespace LLL.AutoCompute.ExpressiveSharp;
+namespace LLL.AutoCompute.ExpressiveSharp.Internal;
 
 /// <summary>
 /// Resolves members marked with <c>[Expressive]</c> (ExpressiveSharp) to the expression it generated for them. Register

@@ -1,4 +1,4 @@
-namespace LLL.AutoCompute.EFCore.Explorer.Models;
+namespace LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 
 /// <summary>
 /// An expression, the names in it that open something, and the bodies of the members among them. The other links are
