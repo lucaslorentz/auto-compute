@@ -1,4 +1,5 @@
-using LLL.AutoCompute.EFCore.Explorer.Models;
+using LLL.AutoCompute.EFCore.Explorer.Internal;
+using LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
