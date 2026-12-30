@@ -39,11 +39,18 @@ public sealed class DataExplorerTests : IDisposable
         public int Id { get; set; }
     }
 
+    private class Review
+    {
+        public int Id { get; set; }
+        public Book? Book { get; set; }
+    }
+
     private class LibraryContext(DbContextOptions<LibraryContext> options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Shelf>().ComputedProperty(s => s.BookCount, s => s.Books.Count);
+            modelBuilder.Entity<Review>();
             modelBuilder.Entity<Book>().HasMany(b => b.Tags).WithMany();
             modelBuilder.Entity<Book>().OwnsOne(b => b.Isbn);
         }
@@ -72,6 +79,18 @@ public sealed class DataExplorerTests : IDisposable
 
         model.ReferenceValues["Shelf"]!.ToStringValue.Should().Be("Poetry");
         model.ReferenceValues["Tags"]!.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_reference_to_a_type_that_does_not_override_ToString_has_no_text()
+    {
+        using var context = await CreateLibrary();
+        context.Add(new Review { Book = new Book() });
+        await context.SaveChangesAsync();
+
+        var model = await ModelOf(context, typeof(Review), "1");
+
+        model.ReferenceValues["Book"]!.ToStringValue.Should().BeNull();
     }
 
     [Fact]

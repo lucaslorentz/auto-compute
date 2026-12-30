@@ -21,6 +21,13 @@ public class MethodFilterTests
         public int NextPrice() => ++Price;
     }
 
+    public class Venue
+    {
+        public int Id { get; set; }
+
+        public override string ToString() => "Venue " + Id;
+    }
+
     private class TicketContext(DbContextOptions<TicketContext> options) : DbContext(options)
     {
         public DbSet<Ticket> Tickets => Set<Ticket>();
@@ -37,6 +44,8 @@ public class MethodFilterTests
         var filter = AutoComputeExplorerHelper.DefaultMethodFilter(context);
 
         typeof(Ticket).GetMethods().Where(filter).Select(m => m.Name)
-            .Should().BeEquivalentTo("DoublePrice", "ToString");
+            .Should().BeEquivalentTo("DoublePrice");
+        // The default ToString only names the type
+        typeof(Venue).GetMethods().Where(filter).Select(m => m.Name).Should().BeEquivalentTo("ToString");
     }
 }

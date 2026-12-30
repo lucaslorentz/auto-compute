@@ -18,6 +18,8 @@ A **web dashboard** to see what [Auto Compute](../../README.md) is doing in your
        .RequireAuthorization(); // it reads every record and can change them
    ```
 
+   The Explorer's routes show up in your app's OpenAPI document. To leave them out, chain `.ExcludeFromDescription()` too.
+
    > **⚠️ Protect it.** The Explorer has no authentication of its own: whoever reaches it can read every record, run the methods of your entities it is allowed to and save recalculated values. Require authorization, as above, or map it only in development.
 
 3. **Open** `/auto-compute-explorer` in your browser.

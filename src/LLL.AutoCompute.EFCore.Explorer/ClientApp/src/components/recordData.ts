@@ -25,15 +25,13 @@ export function describe(schema: EntDetailsModel, data: EntDataModel) {
     // A navigation has no single value to show
     ...schema.navigations.filter((n) => n.computed).map((n) => ({ ...state(n.name), stored: null, expected: null })),
   ];
-  // A ToString that was not overridden only gives the name of the type
-  const labelOf = (text: unknown, entity: string) => (text == null || text === entity ? "" : String(text));
   const navigations: Related[] = schema.navigations.map((n) => {
     const related = data.referenceValues[n.name];
     return {
       name: n.name, entity: n.targetEntity, collection: n.isCollection, canOpen: !n.isOwned, count: related?.count ?? 0,
-      reference: !n.isCollection && related ? { key: String(related.id), label: labelOf(related.toStringValue, n.targetEntity) } : null,
+      reference: !n.isCollection && related ? { key: String(related.id), label: related.toStringValue ?? "" } : null,
     };
   });
   const properties = schema.properties.filter((p) => !p.computed).map((p) => ({ name: p.name, value: value(data.propertyValues, p) }));
-  return { label: labelOf(data.methodValues["ToString()"], schema.name), computeds, navigations, properties };
+  return { label: String(data.methodValues["ToString()"] ?? ""), computeds, navigations, properties };
 }

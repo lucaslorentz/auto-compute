@@ -125,7 +125,7 @@ public static class AutoComputeExplorerHelper
     {
         var body = MemberBody(dbContext);
         return m => !m.IsSpecialName && m.GetParameters().Length == 0
-            && (m.Name == nameof(ToString) || body(m, m.ReflectedType!) is not null);
+            && (m.Name == nameof(ToString) ? m.DeclaringType != typeof(object) : body(m, m.ReflectedType!) is not null);
     }
 
     // The resolvers the model is built with also know the body of a member
@@ -361,7 +361,7 @@ public static class AutoComputeExplorerHelper
                     model.ReferenceValues[referenceEntry.Metadata.Name] = new EntityReferenceModel
                     {
                         Id = targetKeyPropertyEntry.CurrentValue!,
-                        ToStringValue = targetEntry.Entity.ToString()
+                        ToStringValue = TextOf(targetEntry.Metadata, targetEntry.Entity)
                     };
                 }
             }
@@ -410,6 +410,15 @@ public static class AutoComputeExplorerHelper
 
         return model;
     }
+
+    /// <summary>
+    /// What a record calls itself. Null when its type does not override ToString, as the default only names the type,
+    /// which for a lazy loading proxy is not even the entity's.
+    /// </summary>
+    private static string? TextOf(IEntityType entityType, object entity) =>
+        entityType.ClrType.GetMethod(nameof(ToString), Type.EmptyTypes)!.DeclaringType == typeof(object)
+            ? null
+            : entity.ToString();
 
     /// <summary>The records of a collection, to be filtered and sorted like any other list. Null when there is no such one.</summary>
     internal static async Task<IQueryable<object>?> Children(DbContext dbContext, string entityName, string id, string navigationName,
