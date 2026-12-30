@@ -126,9 +126,7 @@ export function ColumnsMenu({ entity, query, onChange, button }: {
   const toggleInclude = (id: string) => {
     if (!include.includes(id)) return onChange({ include: [...include, id] });
     const filters = { ...query.filters };
-    delete filters[id];
-    delete filters[`${id}_gte`];
-    delete filters[`${id}_lte`];
+    FILTER_SUFFIXES.forEach((suffix) => delete filters[id + suffix]);
     apply({
       include: include.filter((x) => x !== id), filters,
       ...(query.inconsistentMember === id && { inconsistentMember: null }),
@@ -228,6 +226,9 @@ export function ColumnsMenu({ entity, query, onChange, button }: {
 
 // Stands for every computed, where one member is expected
 export const ANY = "*";
+
+// The parameters one column can be filtered by
+const FILTER_SUFFIXES = ["", "_contains", "_startswith", "_endswith", "_gte", "_lte"];
 // Showing only the inconsistent records: switched on and off beside the other actions, detailed in a line above them
 function useInconsistent(entity: string, query: RecordsQuery, onChange: Change) {
   const [period] = usePeriod();
@@ -341,9 +342,7 @@ export function RecordsTable({ entity: name, query, onChange, graph }: {
 
   const clearColumn = (column: string) => {
     const filters = { ...columnFilters };
-    delete filters[column];
-    delete filters[`${column}_gte`];
-    delete filters[`${column}_lte`];
+    FILTER_SUFFIXES.forEach((suffix) => delete filters[column + suffix]);
     clearTimeout(timer.current);
     pending.current = null;
     setDraft(filters);
@@ -438,6 +437,11 @@ export function RecordsTable({ entity: name, query, onChange, graph }: {
                 <TableCell sx={{ width: graph ? 28 : inconsistentMember === ANY ? 88 : 56 }} />
                 {includedProperties.map((property) => {
                   const exactValue = columnFilters[property.name];
+                  // Each way of matching text reads differently in the header
+                  const text = [["_contains", "~ ", ""], ["_startswith", "", "…"], ["_endswith", "…", ""]]
+                    .flatMap(([suffix, before, after]) => (columnFilters[property.name + suffix]
+                      ? [`${before}${columnFilters[property.name + suffix]}${after}`] : []))
+                    .join(", ");
                   const gte = columnFilters[`${property.name}_gte`];
                   const lte = columnFilters[`${property.name}_lte`];
                   const isDateOnly = property.clrType.toLowerCase().includes("dateonly");
@@ -458,6 +462,8 @@ export function RecordsTable({ entity: name, query, onChange, graph }: {
                   let activeValue: string | undefined;
                   if (exactValue) {
                     activeValue = formatValue(exactValue);
+                  } else if (text) {
+                    activeValue = text;
                   } else if (gte || lte) {
                     const displayGte = gte ? formatValue(gte) : "*";
                     const displayLte = lte ? formatValue(lte) : "*";
@@ -469,7 +475,7 @@ export function RecordsTable({ entity: name, query, onChange, graph }: {
                       <ColumnHeaderFilter
                         label={property.name}
                         property={property.name}
-                        active={!!(exactValue || gte || lte || inconsistentMember === property.name)}
+                        active={!!(exactValue || text || gte || lte || inconsistentMember === property.name)}
                         activeValue={activeValue}
                         sortBy={sortBy}
                         sortDescending={sortDescending}
