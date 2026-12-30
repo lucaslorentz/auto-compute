@@ -28,6 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\LLL.AutoCompute.ExpressiveSharp\LLL.AutoCompute.ExpressiveSharp.csproj" />
     <ProjectReference Include="..\..\src\LLL.AutoCompute.EFCore.Explorer\LLL.AutoCompute.EFCore.Explorer.csproj" />
   </ItemGroup>
 

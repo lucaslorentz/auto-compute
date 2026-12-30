@@ -120,6 +120,14 @@ public static class AutoComputeExplorerHelper
             : null;
     }
 
+    /// <summary>The methods shown when the application did not choose them.</summary>
+    internal static Func<MethodInfo, bool> DefaultMethodFilter(DbContext dbContext)
+    {
+        var body = MemberBody(dbContext);
+        return m => !m.IsSpecialName && m.GetParameters().Length == 0
+            && (m.Name == nameof(ToString) || body(m, m.ReflectedType!) is not null);
+    }
+
     // The resolvers the model is built with also know the body of a member
     private static Func<MemberInfo, Type, LambdaExpression?> MemberBody(DbContext dbContext)
     {
