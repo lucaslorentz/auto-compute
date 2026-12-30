@@ -34,7 +34,7 @@ export function EntityItemDetails() {
   const queryClient = useQueryClient();
   const fixMutation = useMutation({
     mutationFn: async ({ memberName }: { memberName?: string }) => {
-      await apiPost(`/ents/${name}/items/${id}/fix${memberName ? `?memberName=${memberName}` : ""}`);
+      await apiPost(`/ents/${name}/items/${id}/fix`, { memberName });
     },
     onSuccess: () => {
       queryClient.invalidateQueries(["ents", name, "items", id]);

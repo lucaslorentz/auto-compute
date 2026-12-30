@@ -194,7 +194,7 @@ function Fix({
     try {
       while (!stopRef.current) {
         const page = await apiPost<ConsistencyFixPageModel>(`${base}/fix-page`, {
-          body: JSON.stringify({ ...rangeBody, pageToken: pageTokenRef.current, pageSize: PAGE_SIZE }),
+          ...rangeBody, pageToken: pageTokenRef.current, pageSize: PAGE_SIZE,
         });
         setFixed((f) => f + page.fixed);
         pageTokenRef.current = page.nextPageToken;

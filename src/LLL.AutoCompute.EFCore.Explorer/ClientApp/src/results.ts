@@ -74,7 +74,7 @@ export async function runCheck(key: string, { entity, member, since, shared, res
   try {
     do {
       const page = await apiPost<ConsistencyCheckPageModel>(`/ents/${entity}/members/${member}/consistency/check-page`, {
-        body: JSON.stringify({ since, pageToken: check.pageToken, pageSize: PAGE_SIZE }),
+        since, pageToken: check.pageToken, pageSize: PAGE_SIZE,
       });
       if (current.get(key) !== request) return;
       check = {

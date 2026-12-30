@@ -5,3 +5,5 @@ public record ConsistencyPageRequest(
     string? PageToken,
     int? PageSize);
 
+/// <summary>Without a member, every computed of the record is fixed.</summary>
+public record FixRequest(string? MemberName);

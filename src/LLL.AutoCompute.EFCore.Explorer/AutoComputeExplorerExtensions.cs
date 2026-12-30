@@ -196,7 +196,7 @@ public static class AutoComputeExplorerExtensions
         apiGroup.MapPost("/ents/{entityName}/items/{id}/fix", async (
             string entityName,
             string id,
-            string? memberName,
+            FixRequest request,
             TDbContext dbContext) =>
         {
             var entityType = dbContext.Model.FindEntityType(entityName);
@@ -207,9 +207,9 @@ public static class AutoComputeExplorerExtensions
             if (entity is null)
                 return Results.NotFound();
 
-            if (memberName is not null)
+            if (request.MemberName is not null)
             {
-                var property = entityType.FindMember(memberName);
+                var property = entityType.FindMember(request.MemberName);
                 if (property is null)
                     return Results.NotFound();
 
