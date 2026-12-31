@@ -107,6 +107,32 @@ public class RecordConsistencyTests
         model.MembersConsistency[member].ToString().Should().Be("True");
     }
 
+    [Fact]
+    public async Task A_wrong_computed_reference_says_which_record_it_should_point_to()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+        var builder = new DbContextOptionsBuilder<TeamContext>();
+        builder.UseSqlite(connection).UseAutoCompute();
+
+        using (var seeding = new TeamContext(builder.Options, 2))
+        {
+            seeding.Database.EnsureCreated();
+            seeding.Add(new Team { Players = [new Player { Points = 3 }] });
+            await seeding.SaveChangesAsync();
+            await seeding.Database.ExecuteSqlRawAsync("UPDATE Player SET Points = 20");
+        }
+
+        using var context = new TeamContext(builder.Options, 2);
+        var entity = await AutoComputeExplorerHelper.FindAsync(context, context.Model.FindEntityType(typeof(Team))!, "1");
+
+        var model = await AutoComputeExplorerHelper.EntityToModel(context, entity!, null, _ => false);
+
+        model.MembersConsistency["Captain"].GetBoolean().Should().BeFalse();
+        model.ReferenceValues.Should().NotContainKey("Captain");
+        model.ComputedValues["Captain"].GetProperty("id").GetInt32().Should().Be(1);
+    }
+
     private class Counter
     {
         public int Id { get; set; }
