@@ -4,7 +4,6 @@ import { IconAction } from "./IconAction";
 import { Background, Controls, MarkerType, Panel, ReactFlow, applyNodeChanges, type Edge, type Node, type ReactFlowInstance, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Box, Button, LinearProgress, Stack, Typography } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
 import { useEffect, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "react-query";
 import { useSearchParams } from "react-router-dom";
@@ -14,7 +13,7 @@ import { describe, includeOf } from "./recordData";
 import { BAR_HEIGHT } from "./AppShell";
 import { usePeriod } from "./Period";
 import { shortName } from "./checks";
-import { ExpressionView } from "./ExpressionView";
+import { RecordComputedDrawer } from "./RecordComputedDrawer";
 import { RightPanel } from "./RightPanel";
 import { ANY, DEFAULT_COLUMNS, DEFAULT_QUERY, recordsPath, reviveDates, type GraphActions, type RecordsQuery } from "./RecordsTable";
 import { ALL, type Item, type Point, type Size, addList, close, collapse, listId, open, parseList, parseRecord, recordId, relationshipOf, useCanvasHistory } from "./recordsCanvas";
@@ -228,7 +227,6 @@ export function RecordsGraph() {
   };
 
   const details = picked && loaded.get(picked.box)?.data?.computeds.find((c) => c.member === picked.member);
-  const definition = picked && computeds.find((c) => c.entity === parseRecord(picked.box).entity && c.member === picked.member);
 
   return (
     <Stack sx={{ height: `calc(100vh - ${BAR_HEIGHT}px)` }} p={2} spacing={1.5}>
@@ -266,28 +264,7 @@ export function RecordsGraph() {
 
         {picked && details && (
           <RightPanel>
-            <Stack p={2.5} spacing={2} sx={{ flexGrow: 1, minHeight: 0, overflowY: "auto", border: "1px solid #ddd", borderRadius: 2 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-                <Box>
-                  <Typography variant="caption" color="text.secondary">{shortName(parseRecord(picked.box).entity)} #{parseRecord(picked.box).key}</Typography>
-                  <Typography variant="h6">{picked.member}</Typography>
-                </Box>
-                <IconAction title="Close" onClick={() => setPicked(null)}><CloseIcon /></IconAction>
-              </Stack>
-              {details.error ? (
-                <Typography color="warning.main" variant="body2">{details.error}</Typography>
-              ) : (
-                <Box>
-                  <Typography variant="body2">Saved: {details.stored ?? "—"}</Typography>
-                  <Typography variant="body2" color={details.consistent ? "text.secondary" : "error"}>
-                    {details.consistent ? "Matches the computed value" : `Should be: ${details.expected ?? "—"}`}
-                  </Typography>
-                </Box>
-              )}
-              {definition && (
-                <ExpressionView computed={definition} title={`${shortName(definition.entity)}.${definition.member}`} />
-              )}
-            </Stack>
+            <RecordComputedDrawer docked record={parseRecord(picked.box)} value={details} onClose={() => setPicked(null)} />
           </RightPanel>
         )}
       </Stack>

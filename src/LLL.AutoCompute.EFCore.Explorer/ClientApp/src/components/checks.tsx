@@ -134,12 +134,14 @@ export function ObserverDrawer({ observer, onClose }: { observer: EntObserverMod
 }
 
 // Details of a computed. Docked, it sits beside the content instead of covering it
-export function ComputedDrawer({ computed, period, onClose, docked, onIsolate }: {
+export function ComputedDrawer({ computed, period, onClose, docked, onIsolate, record }: {
   computed: EntComputedModel | null;
   period: Period;
   onClose: () => void;
   docked?: boolean;
   onIsolate?: () => void;
+  // What is said of one record, when the computed was opened from it
+  record?: React.ReactNode;
 }) {
   const content = computed && (
         <Stack width={docked ? undefined : 560} p={2.5} spacing={2}>
@@ -150,6 +152,7 @@ export function ComputedDrawer({ computed, period, onClose, docked, onIsolate }:
             </Box>
             <IconAction title="Close" onClick={onClose}><CloseIcon /></IconAction>
           </Stack>
+          {record}
           <Stack direction="row" columnGap={0.5} flexWrap="wrap">
             {onIsolate && <LabelAction title="Focus on this" startIcon={<CenterFocusStrongIcon />} onClick={onIsolate}>Focus</LabelAction>}
             {!docked && (
@@ -162,6 +165,7 @@ export function ComputedDrawer({ computed, period, onClose, docked, onIsolate }:
             <LabelAction title="The records where the stored value is wrong" startIcon={<ErrorOutlineIcon />} component={NavLink}
               to={`/${encodeURIComponent(computed.entity)}/items?include=Id,ToString()&inconsistentMember=${computed.member}${period.since ? `&since=${period.since.toISOString().slice(0, 10)}` : ""}`}>Inconsistent</LabelAction>
           </Stack>
+          {record && <Typography variant="subtitle2">All records</Typography>}
           <Consistency key={resultKey(computed.entity, computed.member)} entityName={computed.entity} memberName={computed.member} period={period} />
           <ExpressionView computed={computed} title={`${shortName(computed.entity)}.${computed.member}`} />
           <DrawerReads computed={computed} />
