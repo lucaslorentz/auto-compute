@@ -14,7 +14,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import React from "react";
+import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "react-query";
 import { NavLink, useParams } from "react-router-dom";
 import { apiFetch, apiPost } from "../api";
@@ -24,6 +24,8 @@ import { ValueRenderer } from "./ValueRenderer";
 import { EntityHeader } from "./EntityHeader";
 import { LoadError } from "./LoadError";
 import { shortName } from "./checks";
+import { RecordComputedDrawer } from "./RecordComputedDrawer";
+import { describe } from "./recordData";
 
 export function EntityItemDetails() {
   const { name, id } = useParams();
@@ -31,6 +33,7 @@ export function EntityItemDetails() {
   const entSchemaQuery = useQuery(["ents", name], () => apiFetch<EntDetailsModel>(`/ents/${name}`), { enabled: !!name });
   const entDataQuery = useQuery(["ents", name, "items", id], () => apiFetch<EntDataModel>(`/ents/${name}/items/${id}`), { enabled: !!name && !!id, retry: false });
 
+  const [picked, setPicked] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const fixMutation = useMutation({
     mutationFn: async ({ memberName }: { memberName?: string }) => {
@@ -88,8 +91,8 @@ export function EntityItemDetails() {
                   return (
                     <TableRow key={member.name} hover>
                       <TableCell sx={{ fontWeight: 600, borderLeft: `4px solid ${isWrong ? "#d32f2f" : "#2e7d32"}` }}>
-                        <Link component={NavLink} to={`/?focus=${encodeURIComponent(`${entSchema.name}.${member.name}`)}`}
-                          title="Show in graph">
+                        <Link component="button" variant="body2" fontWeight={600} title="Details"
+                          onClick={() => setPicked(member.name)}>
                           {member.name}
                         </Link>
                       </TableCell>
@@ -143,6 +146,9 @@ export function EntityItemDetails() {
           </Table>
         </TableContainer>
       </Stack>
+
+      <RecordComputedDrawer record={{ entity: entSchema.name, key: id! }} onClose={() => setPicked(null)}
+        value={describe(entSchema, entData).computeds.find((c) => c.member === picked)} />
 
       {entSchema.navigations.length > 0 && (
         <Stack spacing={0.5}>
