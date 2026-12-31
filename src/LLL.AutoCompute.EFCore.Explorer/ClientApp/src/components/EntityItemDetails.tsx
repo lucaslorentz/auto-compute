@@ -18,7 +18,7 @@ import React from "react";
 import { useMutation, useQuery, useQueryClient } from "react-query";
 import { NavLink, useParams } from "react-router-dom";
 import { apiFetch, apiPost } from "../api";
-import type { EntDataModel, EntDetailsModel } from "../models";
+import type { EntDataModel, EntDetailsModel, EntityReferenceModel } from "../models";
 import { NavigationRenderer } from "./NavigationRenderer";
 import { ValueRenderer } from "./ValueRenderer";
 import { EntityHeader } from "./EntityHeader";
@@ -48,8 +48,9 @@ export function EntityItemDetails() {
   if (error) return <LoadError what={`${name} #${id}`} error={error} />;
   if (!entSchema || !entData) return <LinearProgress />;
 
-  const computedProperties = entSchema.properties.filter((p) => p.computed);
-  const wrong = computedProperties.filter((p) => entData.membersConsistency[p.name] !== true);
+  const computedNavigations = entSchema.navigations.filter((n) => n.computed);
+  const computeds = [...entSchema.properties.filter((p) => p.computed), ...computedNavigations];
+  const wrong = computeds.filter((c) => entData.membersConsistency[c.name] !== true);
   const properties = entSchema.properties.filter((p) => !p.computed);
 
   return (
@@ -63,7 +64,7 @@ export function EntityItemDetails() {
         ) : undefined
       } />
 
-      {computedProperties.length > 0 && (
+      {computeds.length > 0 && (
         <Stack spacing={0.5}>
           <Typography variant="h6">
             Computeds{" "}
@@ -82,23 +83,32 @@ export function EntityItemDetails() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {[...wrong, ...computedProperties.filter((p) => !wrong.includes(p))].map((property) => {
-                  const isWrong = wrong.includes(property);
+                {[...wrong, ...computeds.filter((c) => !wrong.includes(c))].map((member) => {
+                  const isWrong = wrong.includes(member);
                   return (
-                    <TableRow key={property.name} hover>
+                    <TableRow key={member.name} hover>
                       <TableCell sx={{ fontWeight: 600, borderLeft: `4px solid ${isWrong ? "#d32f2f" : "#2e7d32"}` }}>
-                        <Link component={NavLink} to={`/?focus=${encodeURIComponent(`${entSchema.name}.${property.name}`)}`}
+                        <Link component={NavLink} to={`/?focus=${encodeURIComponent(`${entSchema.name}.${member.name}`)}`}
                           title="Show in graph">
-                          {property.name}
+                          {member.name}
                         </Link>
                       </TableCell>
-                      <TableCell><ValueRenderer value={entData.propertyValues[property.name]} property={property} /></TableCell>
+                      <TableCell>
+                        {"targetEntity" in member
+                          ? <NavigationRenderer navigation={member} value={entData.referenceValues[member.name]} sourceId={entData.id} />
+                          : <ValueRenderer value={entData.propertyValues[member.name]} property={member} />}
+                      </TableCell>
                       <TableCell sx={{ color: isWrong ? "error.main" : "text.disabled" }}>
-                        {isWrong ? <ValueRenderer value={entData.computedValues[property.name]} property={property} /> : "same"}
+                        {!isWrong ? "same" : !("targetEntity" in member)
+                          ? <ValueRenderer value={entData.computedValues[member.name]} property={member} />
+                          // A collection is only told to be wrong
+                          : member.isCollection ? "different"
+                          : <NavigationRenderer navigation={member}
+                              value={entData.computedValues[member.name] as EntityReferenceModel | undefined} sourceId={entData.id} />}
                       </TableCell>
                       <TableCell align="right">
                         {isWrong && (
-                          <Button size="small" color="error" onClick={() => fixMutation.mutate({ memberName: property.name })}
+                          <Button size="small" color="error" onClick={() => fixMutation.mutate({ memberName: member.name })}
                             disabled={fixMutation.isLoading}>
                             Fix
                           </Button>

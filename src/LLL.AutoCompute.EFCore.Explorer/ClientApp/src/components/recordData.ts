@@ -1,4 +1,4 @@
-import type { EntDataModel, EntDetailsModel, EntPropertyModel } from "../models";
+import type { EntDataModel, EntDetailsModel, EntityReferenceModel, EntPropertyModel } from "../models";
 import { formatValue } from "./ValueRenderer";
 
 export interface ComputedValue { member: string; consistent: boolean; stored: string | null; expected: string | null; error: string | null }
@@ -12,6 +12,10 @@ export interface Related {
 export const includeOf = (schema: EntDetailsModel) =>
   [...schema.properties, ...schema.navigations].map((m) => m.name).concat("ToString()").join(",");
 
+// The record a reference points to, by its key and what it calls itself
+const referenceText = (reference: EntityReferenceModel | null | undefined) =>
+  reference ? [`#${String(reference.id)}`, reference.toStringValue].filter(Boolean).join(" ") : null;
+
 // What a box shows of a record, from the record and the schema of its entity
 export function describe(schema: EntDetailsModel, data: EntDataModel) {
   const value = (values: Record<string, unknown>, property: EntPropertyModel) => formatValue(values[property.name], property);
@@ -22,8 +26,12 @@ export function describe(schema: EntDetailsModel, data: EntDataModel) {
   const computeds: ComputedValue[] = [
     ...schema.properties.filter((p) => p.computed)
       .map((p) => ({ ...state(p.name), stored: value(data.propertyValues, p), expected: value(data.computedValues, p) })),
-    // A navigation has no single value to show
-    ...schema.navigations.filter((n) => n.computed).map((n) => ({ ...state(n.name), stored: null, expected: null })),
+    // A collection has no single value to show
+    ...schema.navigations.filter((n) => n.computed).map((n) => ({
+      ...state(n.name),
+      stored: n.isCollection ? null : referenceText(data.referenceValues[n.name]),
+      expected: n.isCollection ? null : referenceText(data.computedValues[n.name] as EntityReferenceModel | undefined),
+    })),
   ];
   // A ToString that was not overridden only gives the name of the type
   const labelOf = (text: unknown, entity: string) => (text == null || text === entity ? "" : String(text));

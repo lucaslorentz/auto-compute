@@ -9,6 +9,7 @@ using LLL.AutoCompute.EFCore.Explorer.Internal.Models;
 using LLL.AutoCompute.EFCore.Internal;
 using LLL.AutoCompute.EFCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -255,14 +256,14 @@ public static class AutoComputeExplorerHelper
                 var expected = compute.DynamicInvoke(dbContext, entity);
                 var stored = dbContext.Entry(entity).Reference(reference.Name).CurrentValue;
                 if (expected is null || stored is null)
-                    return (expected == stored, null, null);
+                    return (expected == stored, expected, null);
             }
 
             var isConsistent = _compiledConsistencyCheckersCache.GetValue(computedMember,
                 c => CompileForMemory(c.GetIsMemberConsistentLambda(dbContext)));
 
-            // A navigation has no single value to show
-            var computed = computedMember.Property is IProperty ? compute.DynamicInvoke(dbContext, entity) : null;
+            // A collection has no single value to show
+            var computed = computedMember.Property is INavigation { IsCollection: true } ? null : compute.DynamicInvoke(dbContext, entity);
 
             return (isConsistent.DynamicInvoke(dbContext, entity) is true, computed, null);
         }
@@ -351,20 +352,8 @@ public static class AutoComputeExplorerHelper
                 await referenceEntry.LoadAsync();
 
             var targetEntry = referenceEntry.TargetEntry;
-            if (targetEntry is not null)
-            {
-                var targetKeyPropertyEntry = targetEntry.Properties
-                    .FirstOrDefault(p => p.Metadata.IsKey());
-
-                if (targetKeyPropertyEntry is not null)
-                {
-                    model.ReferenceValues[referenceEntry.Metadata.Name] = new EntityReferenceModel
-                    {
-                        Id = targetKeyPropertyEntry.CurrentValue!,
-                        ToStringValue = targetEntry.Entity.ToString()
-                    };
-                }
-            }
+            if (targetEntry is not null && ReferenceTo(targetEntry) is { } reference)
+                model.ReferenceValues[referenceEntry.Metadata.Name] = reference;
         }
 
         foreach (var collectionEntry in entry.Collections)
@@ -391,6 +380,10 @@ public static class AutoComputeExplorerHelper
 
             var check = await CheckInMemory(dbContext, entity, computedMember);
             model.MembersConsistency[navigation.Metadata.Name] = SerializeValue((object?)check.Error ?? check.Consistent);
+
+            // The record a reference should point to. The stored one is among the references
+            if (check.Computed is not null)
+                model.ComputedValues[navigation.Metadata.Name] = JsonSerializer.SerializeToElement(ReferenceTo(dbContext.Entry(check.Computed)), JsonSerializerOptions.Web);
         }
 
         foreach (var method in entityType.ClrType.GetMethods(BindingFlags.Public | BindingFlags.Instance))
@@ -409,6 +402,12 @@ public static class AutoComputeExplorerHelper
         }
 
         return model;
+    }
+
+    private static EntityReferenceModel? ReferenceTo(EntityEntry entry)
+    {
+        var key = entry.Properties.FirstOrDefault(p => p.Metadata.IsKey());
+        return key is null ? null : new EntityReferenceModel { Id = key.CurrentValue!, ToStringValue = entry.Entity.ToString() };
     }
 
     /// <summary>The records of a collection, to be filtered and sorted like any other list. Null when there is no such one.</summary>
